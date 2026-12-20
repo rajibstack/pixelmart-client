@@ -12,7 +12,7 @@
     "@base-ui/react": "^1.10.0",
     "@stripe/stripe-js": "^10.5.1",
     "axios": "^1.22.0",
-    "better-auth": "^1.7.30",
+    "better-auth": "^1.7.31",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
     "framer-motion": "^15.0.3",

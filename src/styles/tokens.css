@@ -1,0 +1,16 @@
+:root {
+  --pm-bg-canvas: #ffffff;
+  --pm-bg-surface: #f8fafc;
+  --pm-bg-elevated: #eef2ff;
+  --pm-text-primary: #0f172a;
+  --pm-text-secondary: #475569;
+  --pm-border-subtle: #e2e8f0;
+  --pm-brand-primary: #4f46e5;
+  --pm-brand-secondary: #0284c7;
+  --pm-brand-gradient: linear-gradient(135deg, var(--pm-brand-primary), var(--pm-brand-secondary));
+  --pm-success-bg: #ecfdf5;
+  --pm-success-text: #047857;
+  --pm-radius-card: 18px;
+  --pm-radius-control: 12px;
+  --pm-shadow-card: 0 14px 36px -18px rgba(15, 23, 42, 0.14);
+}
