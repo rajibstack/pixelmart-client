@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import {
@@ -39,7 +39,7 @@ function notifyCartUpdated(count) {
   }
 }
 
-export default function ProductDetailsPage() {
+function ProductDetailsContent() {
   const params = useParams();
   const router = useRouter();
   const productId = params?.id;
@@ -88,6 +88,11 @@ export default function ProductDetailsPage() {
     let active = true;
 
     async function load() {
+      if (!productId) {
+        setLoading(false);
+        return;
+      }
+
       setLoading(true);
       setCartError("");
       try {
@@ -614,5 +619,19 @@ export default function ProductDetailsPage() {
 
       <Footer />
     </div>
+  );
+}
+
+export default function ProductDetailsPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
+          Loading product details...
+        </div>
+      }
+    >
+      <ProductDetailsContent />
+    </Suspense>
   );
 }

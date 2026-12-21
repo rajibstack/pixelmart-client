@@ -31,6 +31,7 @@ export default function BuyerPurchasesPage() {
   const [loading, setLoading] = useState(true);
   const [orders, setOrders] = useState([]);
   const [copiedKey, setCopiedKey] = useState("");
+  const [downloadingId, setDownloadingId] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -59,6 +60,7 @@ export default function BuyerPurchasesPage() {
 
         const res = await fetch(`${API_BASE}/api/buyer/purchases`, {
           credentials: "include",
+          cache: "no-store",
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
@@ -85,9 +87,56 @@ export default function BuyerPurchasesPage() {
   }, [router]);
 
   function handleCopyKey(key) {
-    navigator.clipboard.writeText(key);
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(key).catch(() => {});
+    }
     setCopiedKey(key);
     setTimeout(() => setCopiedKey(""), 1800);
+  }
+
+  async function handleDownload(order) {
+    setError("");
+    const rowId = String(order._id || order.id || order.orderId);
+    setDownloadingId(rowId);
+
+    try {
+      const params = new URLSearchParams();
+      if (order.productId) params.set("productId", String(order.productId));
+      const qs = params.toString();
+
+      const res = await fetch(
+        `${API_BASE}/api/buyer/downloads/${encodeURIComponent(order.orderId || rowId)}${qs ? `?${qs}` : ""}`,
+        { credentials: "include" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.message || "Could not authorize asset download.");
+      }
+
+      if (data?.fileUrl && /^https?:\/\//i.test(data.fileUrl)) {
+        window.open(data.fileUrl, "_blank", "noopener,noreferrer");
+        return;
+      }
+
+      const content = [
+        `Asset: ${order.productTitle || order.name || "Digital Asset"}`,
+        `Order ID: ${data?.orderId || order.orderId || rowId}`,
+        `License Key: ${data?.licenseKey || order.licenseKey || "Verified"}`,
+        `File Type: ${data?.fileType || "ZIP"}`,
+      ].join("\n");
+
+      const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${(order.productTitle || "pixelmart-asset").toLowerCase().replace(/\s+/g, "-")}-license.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err?.message || "Download failed.");
+    } finally {
+      setDownloadingId("");
+    }
   }
 
   if (loading) {
@@ -160,51 +209,59 @@ export default function BuyerPurchasesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {orders.map((order) => (
-                  <TableRow key={order._id || order.id}>
-                    <TableCell>
-                      <div className="font-semibold text-foreground">
-                        {order.productTitle || order.name}
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        {order.orderId || order.id}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{order.license || "Commercial"}</Badge>
-                    </TableCell>
-                    <TableCell>
-                      {order.licenseKey ? (
-                        <button
-                          type="button"
-                          onClick={() => handleCopyKey(order.licenseKey)}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-muted/60 px-2.5 py-1 font-mono text-xs text-foreground transition hover:bg-accent"
+                {orders.map((order) => {
+                  const rowId = String(order._id || order.id || order.orderId);
+                  return (
+                    <TableRow key={rowId}>
+                      <TableCell>
+                        <div className="font-semibold text-foreground">
+                          {order.productTitle || order.name}
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                          {order.orderId || order.id}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline">{order.license || "Commercial"}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        {order.licenseKey ? (
+                          <button
+                            type="button"
+                            onClick={() => handleCopyKey(order.licenseKey)}
+                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-muted/60 px-2.5 py-1 font-mono text-xs text-foreground transition hover:bg-accent"
+                          >
+                            <span>{order.licenseKey}</span>
+                            {copiedKey === order.licenseKey ? (
+                              <Check className="h-3.5 w-3.5 text-primary" />
+                            ) : (
+                              <Copy className="h-3.5 w-3.5 text-muted-foreground" />
+                            )}
+                          </button>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">Pending</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {order.date || order.createdAt}
+                      </TableCell>
+                      <TableCell className="font-semibold text-foreground">
+                        {order.amount || order.price}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          variant="secondary"
+                          disabled={downloadingId === rowId}
+                          onClick={() => handleDownload(order)}
+                          className="h-8 px-3 text-xs"
                         >
-                          <span>{order.licenseKey}</span>
-                          {copiedKey === order.licenseKey ? (
-                            <Check className="h-3.5 w-3.5 text-primary" />
-                          ) : (
-                            <Copy className="h-3.5 w-3.5 text-muted-foreground" />
-                          )}
-                        </button>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">Pending</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {order.date || order.createdAt}
-                    </TableCell>
-                    <TableCell className="font-semibold text-foreground">
-                      {order.amount || order.price}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button variant="secondary" className="h-8 px-3 text-xs">
-                        <Download className="h-3.5 w-3.5" />
-                        Download
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                          <Download className="h-3.5 w-3.5" />
+                          {downloadingId === rowId ? "Preparing..." : "Download"}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           )}

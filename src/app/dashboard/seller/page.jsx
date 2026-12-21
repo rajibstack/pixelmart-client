@@ -23,6 +23,12 @@ export default function SellerSalesPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [sales, setSales] = useState([]);
+  const [summary, setSummary] = useState({
+    totalOrders: 0,
+    gmv: 0,
+    platformFeeTotal: 0,
+    netEarnings: 0,
+  });
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -49,6 +55,7 @@ export default function SellerSalesPage() {
 
         const res = await fetch(`${API_BASE}/api/seller/sales`, {
           credentials: "include",
+          cache: "no-store",
         });
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
@@ -56,8 +63,29 @@ export default function SellerSalesPage() {
         }
 
         const data = await res.json();
+        const rows = Array.isArray(data?.sales) ? data.sales : [];
         if (active) {
-          setSales(Array.isArray(data?.sales) ? data.sales : []);
+          setSales(rows);
+          if (data?.summary) {
+            setSummary({
+              totalOrders: Number(data.summary.totalOrders ?? rows.length),
+              gmv: Number(data.summary.gmv ?? 0),
+              platformFeeTotal: Number(data.summary.platformFeeTotal ?? 0),
+              netEarnings: Number(data.summary.netEarnings ?? 0),
+            });
+          } else {
+            const gmv = rows.reduce(
+              (s, r) => s + Number(r.price ?? r.amount ?? 0),
+              0
+            );
+            const fee = Number((gmv * 0.1).toFixed(2));
+            setSummary({
+              totalOrders: rows.length,
+              gmv: Number(gmv.toFixed(2)),
+              platformFeeTotal: fee,
+              netEarnings: Number((gmv - fee).toFixed(2)),
+            });
+          }
         }
       } catch (err) {
         if (active) setError(err?.message || "Could not fetch sales.");
@@ -107,6 +135,33 @@ export default function SellerSalesPage() {
           </p>
         </section>
 
+        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+            <p className="text-xs font-medium text-muted-foreground">Completed Sales</p>
+            <p className="mt-1 text-2xl font-extrabold text-foreground">
+              {summary.totalOrders}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+            <p className="text-xs font-medium text-muted-foreground">Gross GMV</p>
+            <p className="mt-1 text-2xl font-extrabold text-foreground">
+              ${summary.gmv.toFixed(2)}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+            <p className="text-xs font-medium text-muted-foreground">Platform Fee (10%)</p>
+            <p className="mt-1 text-2xl font-extrabold text-foreground">
+              ${summary.platformFeeTotal.toFixed(2)}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+            <p className="text-xs font-medium text-muted-foreground">Net Earnings (90%)</p>
+            <p className="mt-1 text-2xl font-extrabold text-primary">
+              ${summary.netEarnings.toFixed(2)}
+            </p>
+          </div>
+        </section>
+
         {error && (
           <div className="flex items-center gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
             <AlertCircle className="h-4 w-4 shrink-0" />
@@ -132,17 +187,25 @@ export default function SellerSalesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {sales.map((row) => {
-                  const gross = Number(row.amount || 0);
-                  const net = (gross * 0.9).toFixed(2);
+                {sales.map((row, idx) => {
+                  const gross = Number(row.price ?? row.amount ?? 0);
+                  const net =
+                    typeof row.sellerShare === "number"
+                      ? row.sellerShare
+                      : Number((gross * 0.9).toFixed(2));
+                  const rowKey = `${row.orderId || row._id || row.id || "sale"}-${row.productId || idx}`;
                   return (
-                    <TableRow key={row._id || row.id}>
-                      <TableCell className="font-mono text-xs">{row.orderId || row._id}</TableCell>
+                    <TableRow key={rowKey}>
+                      <TableCell className="font-mono text-xs">
+                        {row.orderId || row._id || row.id}
+                      </TableCell>
                       <TableCell className="font-semibold text-foreground">
                         {row.productTitle || row.title}
                       </TableCell>
                       <TableCell>${gross.toFixed(2)}</TableCell>
-                      <TableCell className="font-semibold text-foreground">${net}</TableCell>
+                      <TableCell className="font-semibold text-foreground">
+                        ${net.toFixed(2)}
+                      </TableCell>
                       <TableCell>
                         <Badge variant="default">{row.paymentStatus || "paid"}</Badge>
                       </TableCell>

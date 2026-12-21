@@ -1,3 +1,6 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Mail, MapPin, Phone, Code2, Briefcase, Globe } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
@@ -17,7 +20,11 @@ const legalLinks = [
 ];
 
 export function Footer() {
-  const currentYear = new Date().getFullYear();
+  const [currentYear, setCurrentYear] = useState(2026);
+
+  useEffect(() => {
+    setCurrentYear(new Date().getFullYear());
+  }, []);
 
   return (
     <footer className="border-t border-border bg-card text-foreground">
