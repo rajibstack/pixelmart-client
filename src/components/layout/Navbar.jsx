@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Search,
   ShoppingCart,
@@ -24,6 +24,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/Dropdown-menu";
+import { authClient } from "@/lib/auth-client";
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
 const navLinks = [
   { href: "/catalog", label: "Catalog" },
@@ -39,8 +42,78 @@ export function Navbar({
   onSignOut,
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sessionUser, setSessionUser] = useState(user);
+  const [liveCartCount, setLiveCartCount] = useState(cartCount);
+
+  useEffect(() => {
+    setSessionUser(user);
+  }, [user]);
+
+  useEffect(() => {
+    setLiveCartCount(cartCount);
+  }, [cartCount]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function syncSessionAndCart() {
+      let resolvedUser = user;
+      try {
+        const res = await authClient.getSession();
+        if (!active) return;
+        const current = res?.data?.user || null;
+        if (current) {
+          resolvedUser = current;
+          setSessionUser(current);
+        } else if (!user) {
+          setSessionUser(null);
+        }
+      } catch {
+        if (active && !user) {
+          setSessionUser(null);
+        }
+      }
+
+      if (!resolvedUser) {
+        if (active && !cartCount) setLiveCartCount(0);
+        return;
+      }
+
+      try {
+        const cartRes = await fetch(`${API_BASE}/api/cart`, {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (!active || !cartRes.ok) return;
+        const cartData = await cartRes.json();
+        const items = cartData?.data?.items ?? cartData?.items ?? [];
+        if (Array.isArray(items)) {
+          setLiveCartCount(items.length);
+        }
+      } catch {
+      }
+    }
+
+    syncSessionAndCart();
+
+    function handleCartUpdated(event) {
+      const nextCount = event?.detail?.count;
+      if (typeof nextCount === "number") {
+        setLiveCartCount(nextCount);
+      } else {
+        syncSessionAndCart();
+      }
+    }
+
+    window.addEventListener("pixelmart:cart-updated", handleCartUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener("pixelmart:cart-updated", handleCartUpdated);
+    };
+  }, [pathname, user, cartCount]);
 
   function handleSubmit(e) {
     e.preventDefault();
@@ -48,6 +121,23 @@ export function Navbar({
       onSearch(query.trim());
     }
   }
+
+  async function handleSignOut() {
+    if (onSignOut) {
+      await onSignOut();
+      return;
+    }
+    try {
+      await authClient.signOut();
+    } finally {
+      setSessionUser(null);
+      setLiveCartCount(0);
+      router.replace("/login");
+      router.refresh();
+    }
+  }
+
+  const activeUser = sessionUser || user;
 
   return (
     <header className="sticky top-0 z-40 w-full border-b border-border bg-background/90 backdrop-blur-md">
@@ -108,14 +198,14 @@ export function Navbar({
             className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground"
           >
             <ShoppingCart className="h-4 w-4" />
-            {cartCount > 0 && (
+            {liveCartCount > 0 && (
               <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[image:var(--brand-gradient)] px-1 font-mono text-[10px] font-bold text-white">
-                {cartCount}
+                {liveCartCount}
               </span>
             )}
           </Link>
 
-          {user ? (
+          {activeUser ? (
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -127,12 +217,12 @@ export function Navbar({
               >
                 <User className="h-4 w-4 text-primary" />
                 <span className="hidden max-w-28 truncate sm:inline">
-                  {user.name || user.email}
+                  {activeUser.name || activeUser.email}
                 </span>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end">
                 <DropdownMenuLabel className="font-mono text-[11px]">
-                  {user.role || "buyer"}
+                  {activeUser.role || "buyer"}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -144,7 +234,7 @@ export function Navbar({
                   Dashboard
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onClick={onSignOut}>
+                <DropdownMenuItem variant="destructive" onClick={handleSignOut}>
                   <LogOut className="h-4 w-4" />
                   Sign out
                 </DropdownMenuItem>
@@ -204,7 +294,7 @@ export function Navbar({
             ))}
           </div>
 
-          {!user && (
+          {!activeUser && (
             <div className="flex gap-2 pt-1">
               <Link
                 href="/login"

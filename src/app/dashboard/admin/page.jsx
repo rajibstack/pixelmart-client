@@ -34,10 +34,28 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
 function normalizeStatus(value, fallback = "Pending") {
   const raw = String(value || fallback).trim().toLowerCase();
-  if (raw === "approved") return "Approved";
-  if (raw === "rejected") return "Rejected";
+  if (raw === "approved" || raw === "approve") return "Approved";
+  if (raw === "rejected" || raw === "reject") return "Rejected";
   if (raw === "pending") return "Pending";
   return fallback;
+}
+
+function StatusPill({ status }) {
+  const normalized = normalizeStatus(status, "Pending");
+  const styles =
+    normalized === "Approved"
+      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+      : normalized === "Rejected"
+        ? "border-rose-200 bg-rose-50 text-rose-700"
+        : "border-amber-200 bg-amber-50 text-amber-700";
+
+  return (
+    <span
+      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${styles}`}
+    >
+      {normalized}
+    </span>
+  );
 }
 
 export default function AdminDashboardPage() {
@@ -86,7 +104,7 @@ export default function AdminDashboardPage() {
       setSellerApps(
         list.map((item) => ({
           ...item,
-          status: normalizeStatus(item.status, "Pending"),
+          status: normalizeStatus(item.status ?? item.applicationStatus, "Pending"),
         }))
       );
     }
@@ -97,7 +115,7 @@ export default function AdminDashboardPage() {
       setProducts(
         list.map((item) => ({
           ...item,
-          status: normalizeStatus(item.status, "Pending"),
+          status: normalizeStatus(item.status ?? item.moderationStatus, "Pending"),
         }))
       );
     }
@@ -178,7 +196,10 @@ export default function AdminDashboardPage() {
       }
 
       const payload = await res.json().catch(() => ({}));
-      const nextStatus = normalizeStatus(payload?.application?.status ?? payload?.status, normalizedDecision);
+      const nextStatus = normalizeStatus(
+        payload?.application?.status ?? payload?.status,
+        normalizedDecision
+      );
 
       setSellerApps((prev) =>
         prev.map((app) =>
@@ -232,9 +253,20 @@ export default function AdminDashboardPage() {
         throw new Error(err?.message || "Moderation failed.");
       }
 
+      const responseData = await res.json().catch(() => ({}));
+      const nextStatus = normalizedPayload?.status
+        ? normalizeStatus(responseData?.product?.status ?? normalizedPayload.status, "Pending")
+        : undefined;
+
       setProducts((prev) =>
         prev.map((prod) =>
-          (prod._id || prod.id) === productId ? { ...prod, ...normalizedPayload } : prod
+          (prod._id || prod.id) === productId
+            ? {
+                ...prod,
+                ...normalizedPayload,
+                ...(nextStatus ? { status: nextStatus } : {}),
+              }
+            : prod
         )
       );
 
@@ -438,18 +470,7 @@ export default function AdminDashboardPage() {
                         </TableCell>
                         <TableCell className="text-muted-foreground">{app.primaryCategory}</TableCell>
                         <TableCell>
-                          <Badge
-                            variant={isApproved ? "default" : isRejected ? "destructive" : "secondary"}
-                            className={
-                              isApproved
-                                ? "bg-primary text-primary-foreground"
-                                : isRejected
-                                  ? "bg-destructive text-destructive-foreground"
-                                  : "bg-secondary text-secondary-foreground"
-                            }
-                          >
-                            {status}
-                          </Badge>
+                          <StatusPill status={status} />
                         </TableCell>
                         <TableCell className="w-56">
                           <input
@@ -528,19 +549,12 @@ export default function AdminDashboardPage() {
                         <TableCell className="font-medium">${prod.price}</TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1.5">
-                            <Badge
-                              variant={isApproved ? "default" : isRejected ? "destructive" : "secondary"}
-                              className={
-                                isApproved
-                                  ? "bg-primary text-primary-foreground"
-                                  : isRejected
-                                    ? "bg-destructive text-destructive-foreground"
-                                    : "bg-secondary text-secondary-foreground"
-                              }
-                            >
-                              {status}
-                            </Badge>
-                            {prod.featured && <Badge variant="outline">Featured</Badge>}
+                            <StatusPill status={status} />
+                            {prod.featured && (
+                              <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+                                Featured
+                              </span>
+                            )}
                           </div>
                         </TableCell>
                         <TableCell className="text-right">
@@ -550,7 +564,7 @@ export default function AdminDashboardPage() {
                               onClick={() => handleProductAction(id, { status: "Approved" }, "approved")}
                               className="h-8 px-2.5 text-xs"
                             >
-                              Approve
+                              {isApproved ? "Approved" : "Approve"}
                             </Button>
                             <Button
                               variant="destructive"
@@ -558,7 +572,7 @@ export default function AdminDashboardPage() {
                               onClick={() => handleProductAction(id, { status: "Rejected" }, "rejected")}
                               className="h-8 px-2.5 text-xs"
                             >
-                              Reject
+                              {isRejected ? "Rejected" : "Reject"}
                             </Button>
                             <Button
                               variant="secondary"
@@ -569,7 +583,7 @@ export default function AdminDashboardPage() {
                               className="h-8 px-2.5 text-xs"
                             >
                               <Sparkles className="h-3.5 w-3.5" />
-                              Feature
+                              {prod.featured ? "Featured" : "Feature"}
                             </Button>
                           </div>
                         </TableCell>
@@ -607,7 +621,7 @@ export default function AdminDashboardPage() {
                         <TableCell className="font-semibold text-foreground">{u.name}</TableCell>
                         <TableCell className="text-muted-foreground">{u.email}</TableCell>
                         <TableCell>
-                          <Badge variant="secondary">{u.role || "buyer"}</Badge>
+                          <StatusPill status={u.role || "buyer"} />
                         </TableCell>
                         <TableCell className="text-right">
                           <select

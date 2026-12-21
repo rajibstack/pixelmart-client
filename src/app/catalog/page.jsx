@@ -33,142 +33,10 @@ const categories = [
 
 const fileTypes = ["All", "FIG", "ZIP", "TSX", "SVG", "PDF"];
 
-const fallbackProducts = [
-  {
-    _id: "pm-101",
-    title: "SaaS Analytics UI Kit",
-    category: "UI Kits",
-    price: 49,
-    discountPrice: 39,
-    sellerName: "Studio Nova",
-    rating: 4.9,
-    fileType: "FIG",
-    totalSales: 310,
-    createdAt: "2026-12-10",
-    thumbnail: "https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=800&q=80",
-    tags: ["dashboard", "saas", "figma"],
-  },
-  {
-    _id: "pm-102",
-    title: "Next.js App Router Starter",
-    category: "Templates",
-    price: 79,
-    discountPrice: null,
-    sellerName: "CodeCraft",
-    rating: 4.8,
-    fileType: "ZIP",
-    totalSales: 245,
-    createdAt: "2026-12-14",
-    thumbnail: "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800&q=80",
-    tags: ["nextjs", "tailwind", "auth"],
-  },
-  {
-    _id: "pm-103",
-    title: "Minimal Vector Icon Pack",
-    category: "Icons",
-    price: 19,
-    discountPrice: 12,
-    sellerName: "LineGrid",
-    rating: 4.7,
-    fileType: "SVG",
-    totalSales: 520,
-    createdAt: "2026-11-28",
-    thumbnail: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=800&q=80",
-    tags: ["icons", "svg", "vector"],
-  },
-  {
-    _id: "pm-104",
-    title: "3D Gradient Shape Pack",
-    category: "Graphics",
-    price: 29,
-    discountPrice: null,
-    sellerName: "PixelForge",
-    rating: 4.6,
-    fileType: "ZIP",
-    totalSales: 180,
-    createdAt: "2026-12-05",
-    thumbnail: "https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?w=800&q=80",
-    tags: ["3d", "gradients", "assets"],
-  },
-  {
-    _id: "pm-105",
-    title: "React Component Primitives",
-    category: "Source Code",
-    price: 59,
-    discountPrice: 44,
-    sellerName: "DevKit Lab",
-    rating: 4.9,
-    fileType: "TSX",
-    totalSales: 195,
-    createdAt: "2026-12-16",
-    thumbnail: "https://images.unsplash.com/photo-1555066931-4365d14bab8c?w=800&q=80",
-    tags: ["react", "components", "ui"],
-  },
-  {
-    _id: "pm-106",
-    title: "Design Systems Handbook",
-    category: "E-Books",
-    price: 24,
-    discountPrice: null,
-    sellerName: "AuthPress",
-    rating: 4.5,
-    fileType: "PDF",
-    totalSales: 130,
-    createdAt: "2026-11-20",
-    thumbnail: "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=800&q=80",
-    tags: ["ebook", "tokens", "ux"],
-  },
-];
-
-function applyLocalFilters(items, params) {
-  const q = params.q.trim().toLowerCase();
-  let list = items.filter((item) => {
-    const matchesQ =
-      !q ||
-      item.title.toLowerCase().includes(q) ||
-      item.sellerName.toLowerCase().includes(q) ||
-      item.category.toLowerCase().includes(q) ||
-      (item.tags || []).some((t) => t.toLowerCase().includes(q));
-
-    const matchesCategory =
-      params.category === "All" || item.category === params.category;
-
-    const effectivePrice = item.discountPrice ?? item.price;
-    const minOk = !params.minPrice || effectivePrice >= Number(params.minPrice);
-    const maxOk = !params.maxPrice || effectivePrice <= Number(params.maxPrice);
-    const ratingOk = !params.rating || item.rating >= Number(params.rating);
-    const fileOk =
-      params.fileType === "All" || item.fileType === params.fileType;
-
-    return matchesQ && matchesCategory && minOk && maxOk && ratingOk && fileOk;
-  });
-
-  if (params.sort === "price_asc") {
-    list = [...list].sort(
-      (a, b) => (a.discountPrice ?? a.price) - (b.discountPrice ?? b.price)
-    );
-  } else if (params.sort === "price_desc") {
-    list = [...list].sort(
-      (a, b) => (b.discountPrice ?? b.price) - (a.discountPrice ?? a.price)
-    );
-  } else if (params.sort === "newest") {
-    list = [...list].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  } else {
-    list = [...list].sort((a, b) => b.totalSales - a.totalSales);
-  }
-
-  const pageSize = 6;
-  const total = list.length;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const currentPage = Math.min(Math.max(1, Number(params.page) || 1), totalPages);
-  const start = (currentPage - 1) * pageSize;
-
-  return {
-    products: list.slice(start, start + pageSize),
-    total,
-    page: currentPage,
-    totalPages,
-  };
+function normalizeProductStatus(product) {
+  return String(product?.status || product?.moderationStatus || "")
+    .trim()
+    .toLowerCase();
 }
 
 function CatalogContent() {
@@ -194,6 +62,7 @@ function CatalogContent() {
     totalPages: 1,
   });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     setSearchInput(currentQuery.q);
@@ -219,8 +88,10 @@ function CatalogContent() {
 
     async function fetchCatalog() {
       setLoading(true);
+      setError("");
       try {
         const sp = new URLSearchParams();
+        sp.set("status", "Approved");
         if (currentQuery.q) sp.set("q", currentQuery.q);
         if (currentQuery.category !== "All") sp.set("category", currentQuery.category);
         if (currentQuery.minPrice) sp.set("minPrice", currentQuery.minPrice);
@@ -231,30 +102,29 @@ function CatalogContent() {
         sp.set("page", currentQuery.page);
         sp.set("limit", "6");
 
-        const res = await fetch(`${API_BASE}/api/products?${sp.toString()}`);
-        if (!res.ok) throw new Error("API unavailable");
+        const res = await fetch(`${API_BASE}/api/products?${sp.toString()}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          throw new Error("Failed to load approved products from backend.");
+        }
         const data = await res.json();
         if (!active) return;
 
-        if (Array.isArray(data?.products)) {
-          setProducts(data.products);
-          setPagination({
-            total: data.total ?? data.products.length,
-            page: data.page ?? Number(currentQuery.page),
-            totalPages: data.totalPages ?? 1,
-          });
-          return;
-        }
-        throw new Error("Invalid payload");
-      } catch {
-        if (!active) return;
-        const local = applyLocalFilters(fallbackProducts, currentQuery);
-        setProducts(local.products);
+        const rawList = Array.isArray(data?.products) ? data.products : [];
+        const approvedOnly = rawList.filter((item) => normalizeProductStatus(item) === "approved");
+
+        setProducts(approvedOnly);
         setPagination({
-          total: local.total,
-          page: local.page,
-          totalPages: local.totalPages,
+          total: typeof data?.total === "number" ? data.total : approvedOnly.length,
+          page: data?.page ?? Number(currentQuery.page),
+          totalPages: data?.totalPages ?? 1,
         });
+      } catch (err) {
+        if (!active) return;
+        setProducts([]);
+        setPagination({ total: 0, page: 1, totalPages: 1 });
+        setError(err?.message || "Could not load catalog products.");
       } finally {
         if (active) setLoading(false);
       }
@@ -287,9 +157,7 @@ function CatalogContent() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <Navbar
-        onSearch={(q) => updateQuery({ q, page: "1" })}
-      />
+      <Navbar onSearch={(q) => updateQuery({ q, page: "1" })} />
 
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-8 px-4 py-10 sm:px-6 lg:px-8">
         <section className="flex flex-col justify-between gap-5 rounded-3xl border border-border bg-muted/40 p-6 sm:p-8 lg:flex-row lg:items-end">
@@ -459,6 +327,15 @@ function CatalogContent() {
                   />
                 ))}
               </div>
+            ) : error ? (
+              <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-border bg-card px-6 py-16 text-center">
+                <PackageOpen className="mb-3 h-10 w-10 text-muted-foreground" />
+                <h2 className="text-lg font-bold text-foreground">Catalog unavailable</h2>
+                <p className="mt-1 max-w-sm text-sm text-muted-foreground">{error}</p>
+                <Button variant="secondary" onClick={handleReset} className="mt-5 h-9 px-4">
+                  Retry
+                </Button>
+              </div>
             ) : products.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-border bg-card px-6 py-16 text-center">
                 <PackageOpen className="mb-3 h-10 w-10 text-muted-foreground" />
@@ -472,66 +349,69 @@ function CatalogContent() {
               </div>
             ) : (
               <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                {products.map((product) => (
-                  <article
-                    key={product._id}
-                    className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition hover:border-primary/40 hover:shadow-md"
-                  >
-                    <div className="aspect-[16/10] w-full overflow-hidden bg-muted">
-                      <img
-                        src={product.thumbnail}
-                        alt={product.title}
-                        className="h-full w-full object-cover transition duration-300 hover:scale-105"
-                      />
-                    </div>
-
-                    <div className="flex flex-1 flex-col justify-between gap-4 p-5">
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <Badge variant="secondary" className="text-[11px]">
-                            {product.category}
-                          </Badge>
-                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
-                            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                            {Number(product.rating || 0).toFixed(1)}
-                          </span>
-                        </div>
-                        <h2 className="line-clamp-1 text-base font-bold text-foreground">
-                          {product.title}
-                        </h2>
-                        <p className="text-xs text-muted-foreground">
-                          by {product.sellerName} · {product.fileType}
-                        </p>
+                {products.map((product) => {
+                  const id = product._id || product.id || product.slug;
+                  return (
+                    <article
+                      key={id}
+                      className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition hover:border-primary/40 hover:shadow-md"
+                    >
+                      <div className="aspect-[16/10] w-full overflow-hidden bg-muted">
+                        <img
+                          src={product.thumbnail}
+                          alt={product.title}
+                          className="h-full w-full object-cover transition duration-300 hover:scale-105"
+                        />
                       </div>
 
-                      <div className="flex items-center justify-between border-t border-border pt-3.5">
-                        <div className="flex items-baseline gap-2">
-                          {product.discountPrice ? (
-                            <>
+                      <div className="flex flex-1 flex-col justify-between gap-4 p-5">
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <Badge variant="secondary" className="text-[11px]">
+                              {product.category}
+                            </Badge>
+                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
+                              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                              {Number(product.rating || 0).toFixed(1)}
+                            </span>
+                          </div>
+                          <h2 className="line-clamp-1 text-base font-bold text-foreground">
+                            {product.title}
+                          </h2>
+                          <p className="text-xs text-muted-foreground">
+                            by {product.sellerName || "Creator"} · {product.fileType || "ZIP"}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center justify-between border-t border-border pt-3.5">
+                          <div className="flex items-baseline gap-2">
+                            {product.discountPrice ? (
+                              <>
+                                <span className="text-lg font-extrabold text-foreground">
+                                  ${product.discountPrice}
+                                </span>
+                                <span className="text-xs text-muted-foreground line-through">
+                                  ${product.price}
+                                </span>
+                              </>
+                            ) : (
                               <span className="text-lg font-extrabold text-foreground">
-                                ${product.discountPrice}
-                              </span>
-                              <span className="text-xs text-muted-foreground line-through">
                                 ${product.price}
                               </span>
-                            </>
-                          ) : (
-                            <span className="text-lg font-extrabold text-foreground">
-                              ${product.price}
-                            </span>
-                          )}
-                        </div>
+                            )}
+                          </div>
 
-                        <Link href={`/products/${product._id}`}>
-                          <Button variant="secondary" className="h-9 px-3 text-xs">
-                            View Details
-                            <ArrowUpRight className="h-3.5 w-3.5" />
-                          </Button>
-                        </Link>
+                          <Link href={`/products/${product.slug || id}`}>
+                            <Button variant="secondary" className="h-9 px-3 text-xs">
+                              View Details
+                              <ArrowUpRight className="h-3.5 w-3.5" />
+                            </Button>
+                          </Link>
+                        </div>
                       </div>
-                    </div>
-                  </article>
-                ))}
+                    </article>
+                  );
+                })}
               </div>
             )}
 

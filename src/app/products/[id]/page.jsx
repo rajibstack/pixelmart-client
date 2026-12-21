@@ -26,39 +26,18 @@ import { authClient } from "@/lib/auth-client";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
-const fallbackProductMap = {
-  "pm-101": {
-    _id: "pm-101",
-    title: "SaaS Analytics UI Kit",
-    category: "UI Kits",
-    shortDescription: "Modern analytics components and dashboard layouts for Figma.",
-    description:
-      "Includes 120+ responsive frames, auto-layout tokens, chart templates, and clean design documentation ready for product teams.",
-    thumbnail: "https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=1200&q=80",
-    previewImages: [
-      "https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=1200&q=80",
-      "https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=1200&q=80",
-    ],
-    price: 49,
-    discountPrice: 39,
-    sellerId: "seller-nova",
-    sellerName: "Studio Nova",
-    rating: 4.9,
-    fileType: "FIG",
-    fileSizeMb: 42.5,
-    tags: ["dashboard", "saas", "figma", "analytics"],
-    updatedAt: "2026-12-15",
-    reviews: [
-      {
-        id: "rev-1",
-        author: "Nadia Rahman",
-        rating: 5,
-        comment: "Saved our team weeks of component setup.",
-        date: "2026-12-18",
-      },
-    ],
-  },
-};
+function extractCartItems(payload) {
+  const raw = payload?.data?.items ?? payload?.items ?? [];
+  return Array.isArray(raw) ? raw : [];
+}
+
+function notifyCartUpdated(count) {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("pixelmart:cart-updated", { detail: { count } })
+    );
+  }
+}
 
 export default function ProductDetailsPage() {
   const params = useParams();
@@ -70,6 +49,10 @@ export default function ProductDetailsPage() {
   const [activeImage, setActiveImage] = useState("");
   const [loading, setLoading] = useState(true);
   const [cartCount, setCartCount] = useState(0);
+  const [inCart, setInCart] = useState(false);
+  const [addingToCart, setAddingToCart] = useState(false);
+  const [cartMessage, setCartMessage] = useState("");
+  const [cartError, setCartError] = useState("");
 
   const [ratingInput, setRatingInput] = useState(5);
   const [commentInput, setCommentInput] = useState("");
@@ -77,38 +60,62 @@ export default function ProductDetailsPage() {
   const [reviewError, setReviewError] = useState("");
   const [reviewSuccess, setReviewSuccess] = useState("");
 
+  async function syncCartFromBackend(targetProductId) {
+    try {
+      const res = await fetch(`${API_BASE}/api/cart`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const items = extractCartItems(data);
+      setCartCount(items.length);
+      notifyCartUpdated(items.length);
+
+      if (targetProductId) {
+        const exists = items.some(
+          (item) =>
+            String(item?.productId?._id || item?.productId || item?._id) ===
+            String(targetProductId)
+        );
+        setInCart(exists);
+      }
+    } catch {
+    }
+  }
+
   useEffect(() => {
     let active = true;
 
     async function load() {
       setLoading(true);
+      setCartError("");
       try {
         const session = await authClient.getSession();
-        if (active) setUser(session?.data?.user || null);
+        const currentUser = session?.data?.user || null;
+        if (active) setUser(currentUser);
 
-        const res = await fetch(`${API_BASE}/api/products/${productId}`);
-        if (res.ok) {
-          const data = await res.json();
-          const item = data?.product || data;
-          if (active && item?._id) {
-            setProduct(item);
-            setActiveImage(item.thumbnail || item.previewImages?.[0] || "");
-            return;
+        const res = await fetch(`${API_BASE}/api/products/${productId}`, {
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          throw new Error("Product not found.");
+        }
+        const data = await res.json();
+        const item = data?.product || data?.data || data;
+        if (active && item?._id) {
+          setProduct(item);
+          setActiveImage(item.thumbnail || item.previewImages?.[0] || "");
+          if (currentUser) {
+            await syncCartFromBackend(item._id);
           }
         }
       } catch {
+        if (active) {
+          setProduct(null);
+        }
       } finally {
         if (active) {
-          const fallback =
-            fallbackProductMap[productId] || {
-              ...fallbackProductMap["pm-101"],
-              _id: productId || "pm-101",
-            };
-          setProduct((prev) => {
-            if (prev) return prev;
-            setActiveImage(fallback.thumbnail);
-            return fallback;
-          });
           setLoading(false);
         }
       }
@@ -124,20 +131,63 @@ export default function ProductDetailsPage() {
     router.push(`/login?next=${encodeURIComponent(`/products/${productId}`)}`);
   }
 
-  function handleAddToCart() {
+  async function handleAddToCart() {
+    setCartError("");
+    setCartMessage("");
+
     if (!user) {
       redirectToLogin();
       return;
     }
-    setCartCount((c) => c + 1);
+
+    const targetId = product?._id || productId;
+    if (!targetId) return;
+
+    setAddingToCart(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/cart`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ productId: targetId }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.message || "Could not add item to cart.");
+      }
+
+      const items = extractCartItems(data);
+      const count = items.length;
+      setCartCount(count);
+      setInCart(true);
+      notifyCartUpdated(count);
+      setCartMessage("Added to cart.");
+      await syncCartFromBackend(targetId);
+    } catch (err) {
+      setCartError(err?.message || "Failed to add to cart.");
+    } finally {
+      setAddingToCart(false);
+    }
   }
 
-  function handleBuyNow() {
+  async function handleBuyNow() {
     if (!user) {
       redirectToLogin();
       return;
     }
-    router.push(`/checkout?productId=${encodeURIComponent(product._id)}`);
+
+    const targetId = product?._id || productId;
+    if (!inCart && targetId) {
+      await fetch(`${API_BASE}/api/cart`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ productId: targetId }),
+      }).catch(() => {});
+    }
+
+    router.push(`/checkout?productId=${encodeURIComponent(targetId)}`);
   }
 
   async function handleReviewSubmit(e) {
@@ -238,6 +288,21 @@ export default function ProductDetailsPage() {
     );
   }
 
+  if (!product) {
+    return (
+      <div className="flex min-h-screen flex-col bg-background text-foreground">
+        <Navbar user={user} cartCount={cartCount} />
+        <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center gap-4 px-4 py-16 text-center">
+          <h1 className="text-2xl font-bold">Product not found</h1>
+          <Link href="/catalog">
+            <Button variant="secondary">Back to Catalog</Button>
+          </Link>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
   const regularPrice = Number(product.price || 0);
   const finalPrice = Number(product.discountPrice ?? product.price ?? 0);
   const discountAmount = Math.max(0, regularPrice - finalPrice);
@@ -248,7 +313,7 @@ export default function ProductDetailsPage() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <Navbar />
+      <Navbar user={user} cartCount={cartCount} />
 
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-10 px-4 py-10 sm:px-6 lg:px-8">
         <div>
@@ -304,7 +369,7 @@ export default function ProductDetailsPage() {
                 <div className="flex items-center gap-2.5">
                   <FileArchive className="h-4 w-4 text-primary" />
                   <span>
-                    {product.fileType} · {product.fileSizeMb || 25} MB
+                    {product.fileType || "ZIP"} · {product.fileSizeMb || 25} MB
                   </span>
                 </div>
                 <div className="flex items-center gap-2.5">
@@ -335,7 +400,7 @@ export default function ProductDetailsPage() {
               <Badge variant="secondary">{product.category}</Badge>
               <span className="inline-flex items-center gap-1 text-sm font-semibold text-foreground">
                 <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
-                {Number(product.rating || 0).toFixed(1)}
+                {Number(product.averageRating ?? product.rating ?? 0).toFixed(1)}
               </span>
             </div>
 
@@ -352,10 +417,10 @@ export default function ProductDetailsPage() {
               <User className="h-4 w-4 text-primary" />
               <span className="text-muted-foreground">Created by</span>
               <Link
-                href={`/catalog?q=${encodeURIComponent(product.sellerName)}`}
+                href={`/catalog?q=${encodeURIComponent(product.sellerName || "")}`}
                 className="font-semibold text-foreground hover:text-primary"
               >
-                {product.sellerName}
+                {product.sellerName || "Creator"}
               </Link>
             </div>
 
@@ -374,6 +439,20 @@ export default function ProductDetailsPage() {
               </div>
             </div>
 
+            {cartError && (
+              <div className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{cartError}</span>
+              </div>
+            )}
+
+            {cartMessage && (
+              <div className="flex items-start gap-2 rounded-xl border border-primary/30 bg-accent px-3 py-2.5 text-xs text-foreground">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <span>{cartMessage}</span>
+              </div>
+            )}
+
             <div className="space-y-2.5">
               <Button onClick={handleBuyNow} className="h-11 w-full">
                 <Zap className="h-4 w-4" />
@@ -382,10 +461,15 @@ export default function ProductDetailsPage() {
               <Button
                 variant="secondary"
                 onClick={handleAddToCart}
+                disabled={addingToCart}
                 className="h-11 w-full"
               >
                 <ShoppingCart className="h-4 w-4" />
-                Add to Cart {cartCount > 0 ? `(${cartCount})` : ""}
+                {addingToCart
+                  ? "Adding..."
+                  : inCart
+                    ? `In Cart (${cartCount})`
+                    : "Add to Cart"}
               </Button>
             </div>
           </aside>
