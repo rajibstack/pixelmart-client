@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Sparkles, ArrowRight, Layers, Code2, Palette } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
+import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/Button";
 
 const featuredCategories = [
@@ -100,6 +101,8 @@ export default function Home() {
           })}
         </section>
       </main>
+
+      <Footer />
     </div>
   );
 }

@@ -2,11 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Mail,
   Lock,
   User,
+  Image as ImageIcon,
   ArrowRight,
   CheckCircle2,
   AlertCircle,
@@ -17,58 +18,83 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { authClient } from "@/lib/auth-client";
 
-const roles = [
-  {
-    value: "buyer",
-    label: "Buyer",
-    desc: "Purchase UI kits, templates, and licenses",
-  },
-  {
-    value: "seller",
-    label: "Creator / Seller",
-    desc: "Publish digital assets and earn payouts",
-  },
-];
-
 const highlights = [
   "Instant license keys & downloads",
-  "Saved wishlist & persistent cart",
-  "Buyer & creator workflows",
+  "Buyer role by default, seller via approval",
+  "Persistent cart & order history",
 ];
+
+function validatePassword(value) {
+  if (value.length < 6) return "Password must be at least 6 characters.";
+  if (!/[A-Z]/.test(value)) return "Password must include at least one uppercase letter.";
+  if (!/[a-z]/.test(value)) return "Password must include at least one lowercase letter.";
+  return "";
+}
 
 export default function RegisterPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = searchParams.get("next") || "/dashboard/buyer";
+
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [image, setImage] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [role, setRole] = useState("buyer");
-  const [acceptedTerms, setAcceptedTerms] = useState(true);
+  const [uploading, setUploading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+
+  async function handleImgbbUpload(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const apiKey = process.env.NEXT_PUBLIC_IMGBB_API_KEY;
+    if (!apiKey) {
+      setError("ImgBB key missing. Paste a direct image URL instead.");
+      return;
+    }
+    setError("");
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("image", file);
+      const res = await fetch(`https://api.imgbb.com/1/upload?key=${apiKey}`, {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!data?.success || !data?.data?.url) {
+        setError("Image upload failed.");
+        return;
+      }
+      setImage(data.data.url);
+    } catch {
+      setError("Could not upload profile photo.");
+    } finally {
+      setUploading(false);
+    }
+  }
 
   async function handleRegister(e) {
     e.preventDefault();
     setError("");
+    setSuccess("");
 
     if (!name.trim() || !email.trim() || !password) {
-      setError("Please fill in your name, email, and password.");
+      setError("Name, email, and password are required.");
       return;
     }
 
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters long.");
+    const pwdError = validatePassword(password);
+    if (pwdError) {
+      setError(pwdError);
       return;
     }
 
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
-      return;
-    }
-
-    if (!acceptedTerms) {
-      setError("Please accept the terms and licensing policy to continue.");
       return;
     }
 
@@ -78,7 +104,7 @@ export default function RegisterPage() {
         name: name.trim(),
         email: email.trim(),
         password,
-        role,
+        image: image.trim() || undefined,
       });
 
       if (res?.error) {
@@ -86,8 +112,8 @@ export default function RegisterPage() {
         return;
       }
 
-      router.push("/dashboard");
-      router.refresh();
+      setSuccess("Account created with Buyer role. Redirecting...");
+      router.replace(nextPath.startsWith("/dashboard/") ? "/dashboard/buyer" : nextPath);
     } catch (err) {
       setError(err?.message || "Registration failed. Please try again.");
     } finally {
@@ -99,9 +125,10 @@ export default function RegisterPage() {
     setError("");
     setGoogleLoading(true);
     try {
+      const callbackURL = `${window.location.origin}/dashboard/buyer`;
       const res = await authClient.signIn.social({
         provider: "google",
-        callbackURL: `${window.location.origin}/dashboard`,
+        callbackURL,
       });
       if (res?.error) {
         setError(res.error.message || "Google sign-up failed.");
@@ -137,7 +164,7 @@ export default function RegisterPage() {
             <div className="mb-6 flex flex-col items-start gap-2.5">
               <div className="inline-flex items-center gap-2 rounded-full border border-border bg-muted/60 px-3 py-1 font-mono text-[11px] font-medium text-muted-foreground">
                 <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                <span>Better Auth + Stripe Ready</span>
+                <span>Better Auth · Buyer Role Default</span>
               </div>
               <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
                 Create your{" "}
@@ -147,8 +174,8 @@ export default function RegisterPage() {
                 account
               </h1>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Join developers and designers buying and selling production-ready
-                UI kits, Next.js starters, and digital assets.
+                Register as a Buyer. You can apply to become a Seller later from
+                your account.
               </p>
             </div>
 
@@ -162,37 +189,15 @@ export default function RegisterPage() {
               </div>
             )}
 
-            <div className="mb-5 grid gap-2.5 sm:grid-cols-2">
-              {roles.map((item) => {
-                const selected = role === item.value;
-                return (
-                  <button
-                    key={item.value}
-                    type="button"
-                    onClick={() => setRole(item.value)}
-                    className={`cursor-pointer rounded-2xl border p-3.5 text-left transition ${
-                      selected
-                        ? "border-primary bg-accent/70 ring-1 ring-primary/30"
-                        : "border-border bg-background hover:bg-muted/60"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-sm font-semibold text-foreground">
-                        {item.label}
-                      </span>
-                      <span
-                        className={`h-2.5 w-2.5 rounded-full ${
-                          selected ? "bg-primary" : "bg-border"
-                        }`}
-                      />
-                    </div>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {item.desc}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
+            {success && (
+              <div
+                role="status"
+                className="mb-5 flex items-start gap-2.5 rounded-xl border border-primary/30 bg-accent px-4 py-3 text-sm text-foreground"
+              >
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <span>{success}</span>
+              </div>
+            )}
 
             <form onSubmit={handleRegister} className="space-y-4">
               <div className="space-y-1.5">
@@ -237,6 +242,38 @@ export default function RegisterPage() {
                 </div>
               </div>
 
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="register-image"
+                  className="block text-sm font-medium text-foreground"
+                >
+                  Profile Photo URL or Upload
+                </label>
+                <div className="flex flex-col gap-2 sm:flex-row">
+                  <div className="relative flex-1">
+                    <ImageIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      id="register-image"
+                      type="url"
+                      value={image}
+                      onChange={(e) => setImage(e.target.value)}
+                      placeholder="https://i.ibb.co/..."
+                      className="h-10 pl-9"
+                    />
+                  </div>
+                  <label className="inline-flex h-10 cursor-pointer items-center justify-center rounded-[var(--radius)] border border-border bg-background px-3.5 text-xs font-medium text-foreground hover:bg-muted">
+                    <span>{uploading ? "Uploading..." : "Upload"}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleImgbbUpload}
+                      disabled={uploading}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <label
@@ -251,10 +288,10 @@ export default function RegisterPage() {
                       id="register-password"
                       type="password"
                       required
-                      minLength={8}
+                      minLength={6}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="At least 8 characters"
+                      placeholder="Aa1... (min 6 chars)"
                       className="h-10 pl-9"
                     />
                   </div>
@@ -273,7 +310,7 @@ export default function RegisterPage() {
                       id="register-confirm"
                       type="password"
                       required
-                      minLength={8}
+                      minLength={6}
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Repeat password"
@@ -283,38 +320,12 @@ export default function RegisterPage() {
                 </div>
               </div>
 
-              <label className="flex cursor-pointer items-start gap-2.5 pt-1 text-xs text-muted-foreground">
-                <input
-                  type="checkbox"
-                  checked={acceptedTerms}
-                  onChange={(e) => setAcceptedTerms(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-input accent-[var(--brand-primary)]"
-                />
-                <span>
-                  I agree to the{" "}
-                  <Link
-                    href="/terms"
-                    className="font-medium text-primary underline-offset-2 hover:underline"
-                  >
-                    Terms of Service
-                  </Link>{" "}
-                  and{" "}
-                  <Link
-                    href="/licenses"
-                    className="font-medium text-primary underline-offset-2 hover:underline"
-                  >
-                    Digital License Agreement
-                  </Link>
-                  .
-                </span>
-              </label>
-
               <Button
                 type="submit"
-                disabled={loading || googleLoading}
+                disabled={loading || googleLoading || uploading}
                 className="h-11 w-full"
               >
-                {loading ? "Creating account..." : "Create Account"}
+                {loading ? "Creating account..." : "Create Buyer Account"}
                 <ArrowRight className="h-4 w-4" />
               </Button>
             </form>
@@ -329,34 +340,10 @@ export default function RegisterPage() {
 
             <button
               type="button"
-              disabled={loading || googleLoading}
+              disabled={loading || googleLoading || uploading}
               onClick={handleGoogleSignUp}
               className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-3 rounded-[var(--radius)] border border-[#dadce0] bg-white px-4 text-sm font-medium text-[#1f1f1f] shadow-xs transition hover:border-[#d2e3fc] hover:bg-[#f8faff] disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                aria-hidden="true"
-                className="shrink-0"
-              >
-                <path
-                  d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                  fill="#4285F4"
-                />
-                <path
-                  d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                  fill="#34A853"
-                />
-                <path
-                  d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                  fill="#FBBC05"
-                />
-                <path
-                  d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                  fill="#EA4335"
-                />
-              </svg>
               <span>
                 {googleLoading
                   ? "Connecting to Google..."
