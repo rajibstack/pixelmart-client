@@ -32,6 +32,14 @@ import { authClient } from "@/lib/auth-client";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
+function normalizeStatus(value, fallback = "Pending") {
+  const raw = String(value || fallback).trim().toLowerCase();
+  if (raw === "approved") return "Approved";
+  if (raw === "rejected") return "Rejected";
+  if (raw === "pending") return "Pending";
+  return fallback;
+}
+
 export default function AdminDashboardPage() {
   const router = useRouter();
   const [adminUser, setAdminUser] = useState(null);
@@ -74,12 +82,24 @@ export default function AdminDashboardPage() {
 
     if (sellersRes.ok) {
       const data = await sellersRes.json();
-      setSellerApps(Array.isArray(data?.applications) ? data.applications : []);
+      const list = Array.isArray(data?.applications) ? data.applications : [];
+      setSellerApps(
+        list.map((item) => ({
+          ...item,
+          status: normalizeStatus(item.status, "Pending"),
+        }))
+      );
     }
 
     if (productsRes.ok) {
       const data = await productsRes.json();
-      setProducts(Array.isArray(data?.products) ? data.products : []);
+      const list = Array.isArray(data?.products) ? data.products : [];
+      setProducts(
+        list.map((item) => ({
+          ...item,
+          status: normalizeStatus(item.status, "Pending"),
+        }))
+      );
     }
 
     if (usersRes.ok) {
@@ -133,9 +153,10 @@ export default function AdminDashboardPage() {
     setError("");
     setNotice("");
     setBusyId(appId);
+    const normalizedDecision = normalizeStatus(decision, "Pending");
     const reason = (rejectionReasons[appId] || "").trim();
 
-    if (decision === "Rejected" && !reason) {
+    if (normalizedDecision === "Rejected" && !reason) {
       setError("Provide a rejection reason before rejecting a seller application.");
       setBusyId("");
       return;
@@ -147,15 +168,42 @@ export default function AdminDashboardPage() {
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
-          status: decision,
-          rejectionReason: decision === "Rejected" ? reason : undefined,
+          status: normalizedDecision,
+          rejectionReason: normalizedDecision === "Rejected" ? reason : "",
         }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err?.message || "Action failed.");
       }
-      setNotice(`Seller application marked as ${decision}.`);
+
+      const payload = await res.json().catch(() => ({}));
+      const nextStatus = normalizeStatus(payload?.application?.status ?? payload?.status, normalizedDecision);
+
+      setSellerApps((prev) =>
+        prev.map((app) =>
+          (app._id || app.id) === appId
+            ? {
+                ...app,
+                status: nextStatus,
+                rejectionReason: nextStatus === "Rejected" ? reason : "",
+              }
+            : app
+        )
+      );
+
+      if (nextStatus === "Approved") {
+        const targetApp = sellerApps.find((app) => (app._id || app.id) === appId);
+        if (targetApp?.userId) {
+          setUsers((prev) =>
+            prev.map((u) =>
+              (u.id || u._id) === targetApp.userId ? { ...u, role: "seller" } : u
+            )
+          );
+        }
+      }
+
+      setNotice(`Seller application marked as ${nextStatus}.`);
       await fetchAdminData();
     } catch (err) {
       setError(err?.message || "Failed to update seller application.");
@@ -169,16 +217,27 @@ export default function AdminDashboardPage() {
     setNotice("");
     setBusyId(productId);
     try {
+      const normalizedPayload = payload?.status
+        ? { ...payload, status: normalizeStatus(payload.status, "Pending") }
+        : payload;
+
       const res = await fetch(`${API_BASE}/api/admin/products/${productId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify(payload),
+        body: JSON.stringify(normalizedPayload),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err?.message || "Moderation failed.");
       }
+
+      setProducts((prev) =>
+        prev.map((prod) =>
+          (prod._id || prod.id) === productId ? { ...prod, ...normalizedPayload } : prod
+        )
+      );
+
       setNotice(`Product ${label}.`);
       await fetchAdminData();
     } catch (err) {
@@ -203,6 +262,11 @@ export default function AdminDashboardPage() {
         const err = await res.json().catch(() => ({}));
         throw new Error(err?.message || "Role update failed.");
       }
+
+      setUsers((prev) =>
+        prev.map((u) => ((u._id || u.id) === userId ? { ...u, role: nextRole } : u))
+      );
+
       setNotice(`User role updated to ${nextRole}.`);
       await fetchAdminData();
     } catch (err) {
@@ -360,55 +424,71 @@ export default function AdminDashboardPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {sellerApps.map((app) => (
-                    <TableRow key={app._id || app.id}>
-                      <TableCell>
-                        <div className="font-semibold text-foreground">{app.storeName}</div>
-                        <div className="text-xs text-muted-foreground">{app.payoutEmail}</div>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">{app.primaryCategory}</TableCell>
-                      <TableCell>
-                        <Badge variant={app.status === "Approved" ? "default" : "secondary"}>
-                          {app.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="w-56">
-                        <input
-                          type="text"
-                          value={rejectionReasons[app._id || app.id] || ""}
-                          onChange={(e) =>
-                            setRejectionReasons((prev) => ({
-                              ...prev,
-                              [app._id || app.id]: e.target.value,
-                            }))
-                          }
-                          placeholder="Reason if rejecting..."
-                          className="h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs"
-                        />
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            disabled={busyId === (app._id || app.id)}
-                            onClick={() => handleSellerDecision(app._id || app.id, "Approved")}
-                            className="h-8 px-2.5 text-xs"
+                  {sellerApps.map((app) => {
+                    const appId = app._id || app.id;
+                    const status = normalizeStatus(app.status, "Pending");
+                    const isApproved = status === "Approved";
+                    const isRejected = status === "Rejected";
+
+                    return (
+                      <TableRow key={appId}>
+                        <TableCell>
+                          <div className="font-semibold text-foreground">{app.storeName}</div>
+                          <div className="text-xs text-muted-foreground">{app.payoutEmail}</div>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">{app.primaryCategory}</TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={isApproved ? "default" : isRejected ? "destructive" : "secondary"}
+                            className={
+                              isApproved
+                                ? "bg-primary text-primary-foreground"
+                                : isRejected
+                                  ? "bg-destructive text-destructive-foreground"
+                                  : "bg-secondary text-secondary-foreground"
+                            }
                           >
-                            <Check className="h-3.5 w-3.5" />
-                            Approve
-                          </Button>
-                          <Button
-                            variant="destructive"
-                            disabled={busyId === (app._id || app.id)}
-                            onClick={() => handleSellerDecision(app._id || app.id, "Rejected")}
-                            className="h-8 px-2.5 text-xs"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                            Reject
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                            {status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="w-56">
+                          <input
+                            type="text"
+                            value={rejectionReasons[appId] ?? app.rejectionReason ?? ""}
+                            onChange={(e) =>
+                              setRejectionReasons((prev) => ({
+                                ...prev,
+                                [appId]: e.target.value,
+                              }))
+                            }
+                            placeholder="Reason if rejecting..."
+                            className="h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs"
+                          />
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex justify-end gap-2">
+                            <Button
+                              disabled={busyId === appId || isApproved}
+                              onClick={() => handleSellerDecision(appId, "Approved")}
+                              className="h-8 px-2.5 text-xs"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              {isApproved ? "Approved" : "Approve"}
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              disabled={busyId === appId || isRejected}
+                              onClick={() => handleSellerDecision(appId, "Rejected")}
+                              className="h-8 px-2.5 text-xs"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                              {isRejected ? "Rejected" : "Reject"}
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             )}
@@ -435,6 +515,10 @@ export default function AdminDashboardPage() {
                 <TableBody>
                   {products.map((prod) => {
                     const id = prod._id || prod.id;
+                    const status = normalizeStatus(prod.status, "Pending");
+                    const isApproved = status === "Approved";
+                    const isRejected = status === "Rejected";
+
                     return (
                       <TableRow key={id}>
                         <TableCell>
@@ -444,8 +528,17 @@ export default function AdminDashboardPage() {
                         <TableCell className="font-medium">${prod.price}</TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1.5">
-                            <Badge variant={prod.status === "Approved" ? "default" : "secondary"}>
-                              {prod.status}
+                            <Badge
+                              variant={isApproved ? "default" : isRejected ? "destructive" : "secondary"}
+                              className={
+                                isApproved
+                                  ? "bg-primary text-primary-foreground"
+                                  : isRejected
+                                    ? "bg-destructive text-destructive-foreground"
+                                    : "bg-secondary text-secondary-foreground"
+                              }
+                            >
+                              {status}
                             </Badge>
                             {prod.featured && <Badge variant="outline">Featured</Badge>}
                           </div>
@@ -453,7 +546,7 @@ export default function AdminDashboardPage() {
                         <TableCell className="text-right">
                           <div className="flex justify-end gap-2">
                             <Button
-                              disabled={busyId === id}
+                              disabled={busyId === id || isApproved}
                               onClick={() => handleProductAction(id, { status: "Approved" }, "approved")}
                               className="h-8 px-2.5 text-xs"
                             >
@@ -461,7 +554,7 @@ export default function AdminDashboardPage() {
                             </Button>
                             <Button
                               variant="destructive"
-                              disabled={busyId === id}
+                              disabled={busyId === id || isRejected}
                               onClick={() => handleProductAction(id, { status: "Rejected" }, "rejected")}
                               className="h-8 px-2.5 text-xs"
                             >
