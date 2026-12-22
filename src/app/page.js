@@ -136,7 +136,7 @@ export default function Home() {
     localStorage.setItem("pixelmart_wishlist", JSON.stringify(next));
     window.dispatchEvent(new Event("pixelmart:wishlist-updated"));
     notify(
-      next.includes(id) ? "Wishlist-এ যুক্ত হয়েছে" : "Wishlist থেকে সরানো হয়েছে"
+      next.includes(id) ? "Added to wishlist" : "Removed from wishlist"
     );
   }
 
@@ -161,9 +161,9 @@ export default function Home() {
           ];
       localStorage.setItem("pixelmart_cart", JSON.stringify(next));
       window.dispatchEvent(new Event("pixelmart:cart-updated"));
-      notify("Cart-এ যুক্ত হয়েছে");
+      notify("Added to cart");
     } catch {
-      notify("Cart আপডেট করা যায়নি");
+      notify("Could not update cart");
     }
   }
 

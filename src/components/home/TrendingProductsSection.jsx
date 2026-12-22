@@ -67,7 +67,7 @@ export function TrendingProductsSection({
       ) : products.length === 0 ? (
         <div className="mt-8 rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 p-10 text-center">
           <p className="text-sm font-medium text-slate-700">
-            এই ফিল্টারে কোনো প্রোডাক্ট পাওয়া যায়নি।
+            No products found for this filter.
           </p>
           <div className="mt-4 flex justify-center gap-3">
             <Button variant="secondary" onClick={onResetFilters}>
