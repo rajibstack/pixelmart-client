@@ -8,6 +8,8 @@ import { Navbar } from "@/components/layout/Navbar";
 import { authClient } from "@/lib/auth-client";
 import { getDashboardNavItems } from "@/lib/dashboard-nav";
 
+const SIDEBAR_STORAGE_KEY = "pixelmart_sidebar_collapsed";
+
 const ROLE_REDIRECTS = {
   admin: "/dashboard/admin",
   seller: "/dashboard/seller",
@@ -25,6 +27,15 @@ function getInitials(name = "") {
   );
 }
 
+function readStoredSidebarCollapsed() {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
 export function DashboardPageShell({
   allowedRoles,
   loginNextPath,
@@ -37,7 +48,7 @@ export function DashboardPageShell({
   const pathname = usePathname();
   const [checking, setChecking] = useState(true);
   const [user, setUser] = useState(null);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => readStoredSidebarCollapsed());
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [imgError, setImgError] = useState(false);
 
@@ -53,6 +64,20 @@ export function DashboardPageShell({
   useEffect(() => {
     setMobileDrawerOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    setCollapsed(readStoredSidebarCollapsed());
+  }, [pathname]);
+
+  function handleToggleSidebar() {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, String(next));
+      } catch {}
+      return next;
+    });
+  }
 
   useEffect(() => {
     let active = true;
@@ -208,7 +233,7 @@ export function DashboardPageShell({
         >
           <button
             type="button"
-            onClick={() => setCollapsed((prev) => !prev)}
+            onClick={handleToggleSidebar}
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             className="absolute top-6 -right-3 z-20 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition hover:border-primary/40 hover:text-foreground"

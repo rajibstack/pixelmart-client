@@ -12,12 +12,14 @@ import {
   ChevronRight,
   PackageOpen,
   RotateCcw,
+  Heart,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
+import { authClient } from "@/lib/auth-client";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
@@ -39,6 +41,17 @@ function normalizeProductStatus(product) {
     .toLowerCase();
 }
 
+function getWishlistProductId(item) {
+  return String(
+    item?.productId?._id ||
+      item?.product?._id ||
+      item?.productId ||
+      item?._id ||
+      item?.id ||
+      ""
+  );
+}
+
 function CatalogContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -56,6 +69,10 @@ function CatalogContent() {
 
   const [searchInput, setSearchInput] = useState(currentQuery.q);
   const [products, setProducts] = useState([]);
+  const [wishlistIds, setWishlistIds] = useState(() => new Set());
+  const [wishlistCount, setWishlistCount] = useState(0);
+  const [busyWishlistId, setBusyWishlistId] = useState("");
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [pagination, setPagination] = useState({
     total: 0,
     page: 1,
@@ -67,6 +84,42 @@ function CatalogContent() {
   useEffect(() => {
     setSearchInput(currentQuery.q);
   }, [currentQuery.q]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadWishlistState() {
+      try {
+        const session = await authClient.getSession();
+        const user = session?.data?.user || null;
+        if (!active) return;
+        setIsLoggedIn(Boolean(user));
+        if (!user) return;
+
+        const res = await fetch(`${API_BASE}/api/wishlist`, {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (!res.ok || !active) return;
+        const data = await res.json();
+        const list = Array.isArray(data?.data)
+          ? data.data
+          : Array.isArray(data?.items)
+            ? data.items
+            : Array.isArray(data?.wishlist)
+              ? data.wishlist
+              : [];
+        const ids = new Set(list.map(getWishlistProductId).filter(Boolean));
+        setWishlistIds(ids);
+        setWishlistCount(list.length);
+      } catch {}
+    }
+
+    loadWishlistState();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   function updateQuery(nextValues) {
     const merged = { ...currentQuery, ...nextValues };
@@ -145,6 +198,46 @@ function CatalogContent() {
     currentQuery.page,
   ]);
 
+  async function handleToggleWishlist(productId) {
+    const key = String(productId || "");
+    if (!key) return;
+
+    if (!isLoggedIn) {
+      router.push(`/login?next=${encodeURIComponent("/catalog")}`);
+      return;
+    }
+
+    setBusyWishlistId(key);
+    try {
+      const res = await fetch(`${API_BASE}/api/wishlist/toggle`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ productId: key }),
+      });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      const nextWishlisted =
+        typeof data?.wishlisted === "boolean" ? data.wishlisted : !wishlistIds.has(key);
+
+      const nextSet = new Set(wishlistIds);
+      if (nextWishlisted) {
+        nextSet.add(key);
+      } else {
+        nextSet.delete(key);
+      }
+      setWishlistIds(nextSet);
+      setWishlistCount(nextSet.size);
+      window.dispatchEvent(
+        new CustomEvent("pixelmart:wishlist-updated", {
+          detail: { count: nextSet.size },
+        })
+      );
+    } finally {
+      setBusyWishlistId("");
+    }
+  }
+
   function handleSearchSubmit(e) {
     e.preventDefault();
     updateQuery({ q: searchInput, page: "1" });
@@ -157,7 +250,10 @@ function CatalogContent() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <Navbar onSearch={(q) => updateQuery({ q, page: "1" })} />
+      <Navbar
+        wishlistCount={wishlistCount}
+        onSearch={(q) => updateQuery({ q, page: "1" })}
+      />
 
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-8 px-4 py-10 sm:px-6 lg:px-8">
         <section className="flex flex-col justify-between gap-5 rounded-3xl border border-border bg-muted/40 p-6 sm:p-8 lg:flex-row lg:items-end">
@@ -350,18 +446,32 @@ function CatalogContent() {
             ) : (
               <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                 {products.map((product) => {
-                  const id = product._id || product.id || product.slug;
+                  const id = String(product._id || product.id || product.slug);
+                  const saved = wishlistIds.has(id);
                   return (
                     <article
                       key={id}
                       className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition hover:border-primary/40 hover:shadow-md"
                     >
-                      <div className="aspect-[16/10] w-full overflow-hidden bg-muted">
+                      <div className="relative aspect-[16/10] w-full overflow-hidden bg-muted">
                         <img
                           src={product.thumbnail}
                           alt={product.title}
                           className="h-full w-full object-cover transition duration-300 hover:scale-105"
                         />
+                        <button
+                          type="button"
+                          disabled={busyWishlistId === id}
+                          onClick={() => handleToggleWishlist(id)}
+                          aria-label={saved ? "Remove from wishlist" : "Add to wishlist"}
+                          className="absolute top-3 right-3 inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-border bg-card/90 text-foreground shadow-xs backdrop-blur-xs transition hover:scale-105"
+                        >
+                          <Heart
+                            className={`h-4 w-4 ${
+                              saved ? "fill-rose-500 text-rose-500" : ""
+                            }`}
+                          />
+                        </button>
                       </div>
 
                       <div className="flex flex-1 flex-col justify-between gap-4 p-5">

@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Star,
   ShoppingCart,
+  Heart,
   Zap,
   ShieldCheck,
   FileArchive,
@@ -31,10 +32,35 @@ function extractCartItems(payload) {
   return Array.isArray(raw) ? raw : [];
 }
 
+function extractWishlistItems(payload) {
+  const raw =
+    payload?.data ?? payload?.items ?? payload?.wishlist ?? payload?.data?.items ?? [];
+  return Array.isArray(raw) ? raw : [];
+}
+
+function getItemProductId(item) {
+  return String(
+    item?.productId?._id ||
+      item?.product?._id ||
+      item?.productId ||
+      item?._id ||
+      item?.id ||
+      ""
+  );
+}
+
 function notifyCartUpdated(count) {
   if (typeof window !== "undefined") {
     window.dispatchEvent(
       new CustomEvent("pixelmart:cart-updated", { detail: { count } })
+    );
+  }
+}
+
+function notifyWishlistUpdated(count) {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("pixelmart:wishlist-updated", { detail: { count } })
     );
   }
 }
@@ -49,8 +75,11 @@ function ProductDetailsContent() {
   const [activeImage, setActiveImage] = useState("");
   const [loading, setLoading] = useState(true);
   const [cartCount, setCartCount] = useState(0);
+  const [wishlistCount, setWishlistCount] = useState(0);
   const [inCart, setInCart] = useState(false);
+  const [inWishlist, setInWishlist] = useState(false);
   const [addingToCart, setAddingToCart] = useState(false);
+  const [togglingWishlist, setTogglingWishlist] = useState(false);
   const [cartMessage, setCartMessage] = useState("");
   const [cartError, setCartError] = useState("");
 
@@ -74,14 +103,32 @@ function ProductDetailsContent() {
 
       if (targetProductId) {
         const exists = items.some(
-          (item) =>
-            String(item?.productId?._id || item?.productId || item?._id) ===
-            String(targetProductId)
+          (item) => getItemProductId(item) === String(targetProductId)
         );
         setInCart(exists);
       }
-    } catch {
-    }
+    } catch {}
+  }
+
+  async function syncWishlistFromBackend(targetProductId) {
+    try {
+      const res = await fetch(`${API_BASE}/api/wishlist`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      const items = extractWishlistItems(data);
+      setWishlistCount(items.length);
+      notifyWishlistUpdated(items.length);
+
+      if (targetProductId) {
+        const exists = items.some(
+          (item) => getItemProductId(item) === String(targetProductId)
+        );
+        setInWishlist(exists);
+      }
+    } catch {}
   }
 
   useEffect(() => {
@@ -112,7 +159,10 @@ function ProductDetailsContent() {
           setProduct(item);
           setActiveImage(item.thumbnail || item.previewImages?.[0] || "");
           if (currentUser) {
-            await syncCartFromBackend(item._id);
+            await Promise.all([
+              syncCartFromBackend(item._id),
+              syncWishlistFromBackend(item._id),
+            ]);
           }
         }
       } catch {
@@ -134,6 +184,46 @@ function ProductDetailsContent() {
 
   function redirectToLogin() {
     router.push(`/login?next=${encodeURIComponent(`/products/${productId}`)}`);
+  }
+
+  async function handleToggleWishlist() {
+    setCartError("");
+    setCartMessage("");
+
+    if (!user) {
+      redirectToLogin();
+      return;
+    }
+
+    const targetId = String(product?._id || productId || "");
+    if (!targetId) return;
+
+    setTogglingWishlist(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/wishlist/toggle`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ productId: targetId }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.message || "Could not update wishlist.");
+      }
+
+      const nextWishlisted =
+        typeof data?.wishlisted === "boolean" ? data.wishlisted : !inWishlist;
+      setInWishlist(nextWishlisted);
+      setCartMessage(
+        nextWishlisted ? "Saved to wishlist." : "Removed from wishlist."
+      );
+      await syncWishlistFromBackend(targetId);
+    } catch (err) {
+      setCartError(err?.message || "Failed to update wishlist.");
+    } finally {
+      setTogglingWishlist(false);
+    }
   }
 
   async function handleAddToCart() {
@@ -296,7 +386,7 @@ function ProductDetailsContent() {
   if (!product) {
     return (
       <div className="flex min-h-screen flex-col bg-background text-foreground">
-        <Navbar user={user} cartCount={cartCount} />
+        <Navbar user={user} cartCount={cartCount} wishlistCount={wishlistCount} />
         <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col items-center justify-center gap-4 px-4 py-16 text-center">
           <h1 className="text-2xl font-bold">Product not found</h1>
           <Link href="/catalog">
@@ -318,7 +408,7 @@ function ProductDetailsContent() {
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
-      <Navbar user={user} cartCount={cartCount} />
+      <Navbar user={user} cartCount={cartCount} wishlistCount={wishlistCount} />
 
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-10 px-4 py-10 sm:px-6 lg:px-8">
         <div>
@@ -475,6 +565,24 @@ function ProductDetailsContent() {
                   : inCart
                     ? `In Cart (${cartCount})`
                     : "Add to Cart"}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={handleToggleWishlist}
+                disabled={togglingWishlist}
+                className="h-11 w-full"
+              >
+                <Heart
+                  className={`h-4 w-4 ${
+                    inWishlist ? "fill-rose-500 text-rose-500" : ""
+                  }`}
+                />
+                {togglingWishlist
+                  ? "Updating..."
+                  : inWishlist
+                    ? "Saved in Wishlist"
+                    : "Add to Wishlist"}
               </Button>
             </div>
           </aside>

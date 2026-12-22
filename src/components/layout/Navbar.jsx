@@ -61,6 +61,7 @@ export function Navbar({
   const [imgError, setImgError] = useState(false);
   const [sessionUser, setSessionUser] = useState(user);
   const [liveCartCount, setLiveCartCount] = useState(cartCount);
+  const [liveWishlistCount, setLiveWishlistCount] = useState(wishlistCount);
 
   useEffect(() => {
     setSessionUser(user);
@@ -73,6 +74,10 @@ export function Navbar({
   useEffect(() => {
     setLiveCartCount(cartCount);
   }, [cartCount]);
+
+  useEffect(() => {
+    setLiveWishlistCount(wishlistCount);
+  }, [wishlistCount]);
 
   useEffect(() => {
     function handleOutsideClick(e) {
@@ -100,7 +105,7 @@ export function Navbar({
   useEffect(() => {
     let active = true;
 
-    async function syncSessionAndCart() {
+    async function syncSessionAndCounts() {
       let resolvedUser = user;
       try {
         const res = await authClient.getSession();
@@ -120,40 +125,77 @@ export function Navbar({
 
       if (isDashboard || !resolvedUser) {
         if (active && !cartCount && !isDashboard) setLiveCartCount(0);
+        if (active && !wishlistCount && !isDashboard) setLiveWishlistCount(0);
         return;
       }
 
       try {
-        const cartRes = await fetch(`${API_BASE}/api/cart`, {
-          credentials: "include",
-          cache: "no-store",
-        });
-        if (!active || !cartRes.ok) return;
-        const cartData = await cartRes.json();
-        const items = cartData?.data?.items ?? cartData?.items ?? [];
-        if (Array.isArray(items)) {
-          setLiveCartCount(items.length);
+        const [cartRes, wishRes] = await Promise.all([
+          fetch(`${API_BASE}/api/cart`, {
+            credentials: "include",
+            cache: "no-store",
+          }),
+          fetch(`${API_BASE}/api/wishlist`, {
+            credentials: "include",
+            cache: "no-store",
+          }),
+        ]);
+        if (!active) return;
+
+        if (cartRes.ok) {
+          const cartData = await cartRes.json();
+          const items = cartData?.data?.items ?? cartData?.items ?? [];
+          if (Array.isArray(items)) {
+            setLiveCartCount(items.length);
+          }
+        }
+
+        if (wishRes.ok) {
+          const wishData = await wishRes.json();
+          const items =
+            wishData?.data ??
+            wishData?.items ??
+            wishData?.wishlist ??
+            wishData?.data?.items ??
+            [];
+          if (Array.isArray(items)) {
+            setLiveWishlistCount(items.length);
+          }
         }
       } catch {}
     }
 
-    syncSessionAndCart();
+    syncSessionAndCounts();
 
     function handleCartUpdated(event) {
       const nextCount = event?.detail?.count;
       if (typeof nextCount === "number") {
         setLiveCartCount(nextCount);
       } else {
-        syncSessionAndCart();
+        syncSessionAndCounts();
+      }
+    }
+
+    function handleWishlistUpdated(event) {
+      const nextCount = event?.detail?.count;
+      if (typeof nextCount === "number") {
+        setLiveWishlistCount(nextCount);
+      } else {
+        syncSessionAndCounts();
       }
     }
 
     window.addEventListener("pixelmart:cart-updated", handleCartUpdated);
+    window.addEventListener("pixelmart:wishlist-updated", handleWishlistUpdated);
     return () => {
       active = false;
       window.removeEventListener("pixelmart:cart-updated", handleCartUpdated);
+      window.removeEventListener(
+        "pixelmart:wishlist-updated",
+        handleWishlistUpdated
+      );
     };
-  }, [pathname, user, cartCount, isDashboard]);
+  }, [pathname, user, cartCount, wishlistCount, isDashboard]);
 
   function clearCloseTimer() {
     if (closeTimerRef.current) {
@@ -192,6 +234,7 @@ export function Navbar({
     } finally {
       setSessionUser(null);
       setLiveCartCount(0);
+      setLiveWishlistCount(0);
       router.replace("/login");
       router.refresh();
     }
@@ -259,14 +302,14 @@ export function Navbar({
           {!isDashboard && (
             <>
               <Link
-                href="/wishlist"
+                href="/dashboard/buyer/wishlist"
                 aria-label="Wishlist"
                 className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground"
               >
                 <Heart className="h-4 w-4" />
-                {wishlistCount > 0 && (
+                {liveWishlistCount > 0 && (
                   <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 font-mono text-[10px] font-bold text-primary-foreground">
-                    {wishlistCount}
+                    {liveWishlistCount}
                   </span>
                 )}
               </Link>

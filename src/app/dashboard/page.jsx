@@ -4,36 +4,37 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 
-export default function DashboardRedirectPage() {
+const ROLE_HOME = {
+  admin: "/dashboard/admin",
+  seller: "/dashboard/seller",
+  buyer: "/dashboard/buyer",
+};
+
+export default function DashboardIndexPage() {
   const router = useRouter();
 
   useEffect(() => {
     let active = true;
 
-    async function resolveDashboard() {
+    async function redirectByRole() {
       try {
         const session = await authClient.getSession();
         if (!active) return;
 
-        const user = session?.data?.user;
+        const user = session?.data?.user || null;
         if (!user) {
           router.replace("/login?next=/dashboard");
           return;
         }
 
-        if (user.role === "admin") {
-          router.replace("/dashboard/admin");
-        } else if (user.role === "seller") {
-          router.replace("/dashboard/seller");
-        } else {
-          router.replace("/dashboard/buyer");
-        }
+        const role = String(user.role || "buyer").toLowerCase();
+        router.replace(ROLE_HOME[role] || "/dashboard/buyer");
       } catch {
-        if (active) router.replace("/login");
+        if (active) router.replace("/login?next=/dashboard");
       }
     }
 
-    resolveDashboard();
+    redirectByRole();
     return () => {
       active = false;
     };
