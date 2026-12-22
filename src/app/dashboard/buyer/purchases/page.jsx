@@ -88,6 +88,7 @@ export default function BuyerPurchasesPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Asset</TableHead>
+                <TableHead>Order / Date</TableHead>
                 <TableHead>License Key</TableHead>
                 <TableHead>Amount</TableHead>
                 <TableHead className="text-right">Download</TableHead>
@@ -96,17 +97,27 @@ export default function BuyerPurchasesPage() {
             <TableBody>
               {items.map((row, idx) => {
                 const id = String(row._id || row.id || row.orderId || idx);
+                const downloadOrderId = encodeURIComponent(row.orderId || id);
+                const productParam = row.productId
+                  ? `?productId=${encodeURIComponent(row.productId)}`
+                  : "";
                 const downloadUrl =
-                  row.downloadUrl || `${API_BASE}/api/downloads/${encodeURIComponent(id)}`;
+                  row.downloadUrl ||
+                  `${API_BASE}/api/buyer/downloads/${downloadOrderId}${productParam}`;
+                const amount = Number(row.amountNumeric ?? row.amount ?? row.price ?? 0);
                 return (
                   <TableRow key={id}>
                     <TableCell className="font-semibold text-foreground">
                       {row.productTitle || row.title || "Digital Asset"}
                     </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {row.orderId ? `#${String(row.orderId).slice(-8)}` : "-"}{" "}
+                      {row.date ? `· ${row.date}` : ""}
+                    </TableCell>
                     <TableCell className="font-mono text-xs">
                       {row.licenseKey || "PM-LICENSE"}
                     </TableCell>
-                    <TableCell>${Number(row.amount ?? row.price ?? 0).toFixed(2)}</TableCell>
+                    <TableCell>${amount.toFixed(2)}</TableCell>
                     <TableCell className="text-right">
                       <a
                         href={downloadUrl}

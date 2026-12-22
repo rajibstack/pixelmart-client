@@ -17,6 +17,7 @@ function BuyerProfileEditor({ user }) {
     email: user?.email || "",
     image: user?.image || "",
     phone: user?.phone || "",
+    bio: user?.bio || "",
   });
 
   useEffect(() => {
@@ -25,6 +26,7 @@ function BuyerProfileEditor({ user }) {
       email: user?.email || "",
       image: user?.image || "",
       phone: user?.phone || "",
+      bio: user?.bio || "",
     });
   }, [user]);
 
@@ -42,6 +44,7 @@ function BuyerProfileEditor({ user }) {
           name: profile.name.trim(),
           image: profile.image.trim(),
           phone: profile.phone.trim(),
+          bio: profile.bio.trim(),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -102,6 +105,15 @@ function BuyerProfileEditor({ user }) {
             <input
               value={profile.phone}
               onChange={(e) => setProfile((p) => ({ ...p, phone: e.target.value }))}
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm"
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label className="mb-1.5 block text-xs font-semibold">Bio</label>
+            <textarea
+              rows={3}
+              value={profile.bio}
+              onChange={(e) => setProfile((p) => ({ ...p, bio: e.target.value }))}
               className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm"
             />
           </div>

@@ -32,6 +32,13 @@ function normalizePurchases(payload) {
   return [];
 }
 
+function extractReviews(payload) {
+  if (Array.isArray(payload?.reviews)) return payload.reviews;
+  if (Array.isArray(payload?.data?.reviews)) return payload.data.reviews;
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
+
 export default function BuyerDashboardOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -40,6 +47,7 @@ export default function BuyerDashboardOverviewPage() {
     activeLicenses: 0,
     wishlistCount: 0,
     totalSpent: 0,
+    totalReviews: 0,
   });
   const [recentPurchases, setRecentPurchases] = useState([]);
 
@@ -48,7 +56,7 @@ export default function BuyerDashboardOverviewPage() {
 
     async function loadOverview() {
       try {
-        const [purchasesRes, wishRes] = await Promise.all([
+        const [purchasesRes, wishRes, reviewsRes] = await Promise.all([
           fetch(`${API_BASE}/api/buyer/purchases`, {
             credentials: "include",
             cache: "no-store",
@@ -57,6 +65,10 @@ export default function BuyerDashboardOverviewPage() {
             credentials: "include",
             cache: "no-store",
           }),
+          fetch(`${API_BASE}/api/reviews/mine`, {
+            credentials: "include",
+            cache: "no-store",
+          }).catch(() => null),
         ]);
 
         if (!active) return;
@@ -69,22 +81,35 @@ export default function BuyerDashboardOverviewPage() {
           if (Array.isArray(wList)) wishCount = wList.length;
         }
 
+        let reviewCount = 0;
+        if (reviewsRes?.ok) {
+          const rData = await reviewsRes.json().catch(() => ({}));
+          reviewCount = extractReviews(rData).length;
+        }
+
         if (purchasesRes.ok) {
           const pData = await purchasesRes.json().catch(() => ({}));
           const rows = normalizePurchases(pData);
           const totalSpent = rows.reduce(
-            (sum, r) => sum + Number(r?.amount ?? r?.price ?? 0),
+            (sum, r) => sum + Number(r?.amountNumeric ?? r?.amount ?? r?.price ?? 0),
             0
           );
           setRecentPurchases(rows.slice(0, 5));
           setStats({
             purchasedAssets: rows.length,
-            activeLicenses: rows.filter((r) => r?.licenseKey || r?.status === "paid").length || rows.length,
+            activeLicenses:
+              rows.filter((r) => r?.licenseKey || r?.status === "paid").length ||
+              rows.length,
             wishlistCount: wishCount,
             totalSpent,
+            totalReviews: reviewCount,
           });
         } else {
-          setStats((prev) => ({ ...prev, wishlistCount: wishCount }));
+          setStats((prev) => ({
+            ...prev,
+            wishlistCount: wishCount,
+            totalReviews: reviewCount,
+          }));
         }
       } catch (err) {
         if (active) setError(err?.message || "Could not load buyer overview.");
@@ -171,7 +196,7 @@ export default function BuyerDashboardOverviewPage() {
             <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
               <div className="flex items-center justify-between pb-2">
                 <span className="text-xs font-medium text-muted-foreground">
-                  Saved Wishlist
+                  Saved Wishlist · {stats.totalReviews} Reviews
                 </span>
                 <Heart className="h-4 w-4 text-primary" />
               </div>
@@ -222,8 +247,14 @@ export default function BuyerDashboardOverviewPage() {
                 <TableBody>
                   {recentPurchases.map((row, idx) => {
                     const id = String(row._id || row.id || row.orderId || idx);
+                    const downloadOrderId = encodeURIComponent(row.orderId || id);
+                    const productParam = row.productId
+                      ? `?productId=${encodeURIComponent(row.productId)}`
+                      : "";
                     const downloadUrl =
-                      row.downloadUrl || `${API_BASE}/api/downloads/${encodeURIComponent(id)}`;
+                      row.downloadUrl ||
+                      `${API_BASE}/api/buyer/downloads/${downloadOrderId}${productParam}`;
+                    const amount = Number(row.amountNumeric ?? row.amount ?? row.price ?? 0);
                     return (
                       <TableRow key={id}>
                         <TableCell className="font-semibold text-foreground">
@@ -235,7 +266,7 @@ export default function BuyerDashboardOverviewPage() {
                           </span>
                         </TableCell>
                         <TableCell className="font-semibold text-foreground">
-                          ${Number(row.amount ?? row.price ?? 0).toFixed(2)}
+                          ${amount.toFixed(2)}
                         </TableCell>
                         <TableCell className="text-right">
                           <a

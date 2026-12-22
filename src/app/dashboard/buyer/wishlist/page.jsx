@@ -65,14 +65,16 @@ export default function BuyerWishlistPage() {
     setBusyId(key);
     setError("");
     try {
-      const res = await fetch(
-        `${API_BASE}/api/wishlist/${encodeURIComponent(key)}`,
-        { method: "DELETE", credentials: "include" }
-      );
+      const res = await fetch(`${API_BASE}/api/wishlist/toggle`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ productId: key }),
+      });
       if (!res.ok) throw new Error("Could not remove item.");
       setItems((prev) => {
         const next = prev.filter(
-          (it) => String(it?.productId || it?._id || it?.id) !== key
+          (it) => String(it?.productId || it?.product?._id || it?._id || it?.id) !== key
         );
         emitWishlistCount(next.length);
         return next;
@@ -85,7 +87,8 @@ export default function BuyerWishlistPage() {
   }
 
   async function handleMoveToCart(item) {
-    const productId = String(item?.productId || item?._id || item?.id);
+    const product = item?.product || item;
+    const productId = String(product?._id || product?.id || item?.productId);
     setBusyId(productId);
     setError("");
     try {

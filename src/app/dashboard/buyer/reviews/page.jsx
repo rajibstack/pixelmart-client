@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Star, Trash2 } from "lucide-react";
+import { Star, Trash2, Edit3 } from "lucide-react";
 import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -15,55 +15,90 @@ function extractReviews(payload) {
   return [];
 }
 
+function normalizePurchases(payload) {
+  if (Array.isArray(payload?.purchases)) return payload.purchases;
+  if (Array.isArray(payload?.orders)) return payload.orders;
+  if (Array.isArray(payload?.data?.purchases)) return payload.data.purchases;
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
+
 export default function BuyerReviewsPage() {
   const [reviews, setReviews] = useState([]);
+  const [purchases, setPurchases] = useState([]);
   const [productId, setProductId] = useState("");
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
+  const [editingId, setEditingId] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [deletingId, setDeletingId] = useState("");
   const [error, setError] = useState("");
 
-  async function loadReviews() {
-    const res = await fetch(`${API_BASE}/api/reviews/mine`, {
-      credentials: "include",
-      cache: "no-store",
-    });
-    if (res.ok) {
-      const data = await res.json();
+  async function loadData() {
+    const [revRes, purRes] = await Promise.all([
+      fetch(`${API_BASE}/api/reviews/mine`, {
+        credentials: "include",
+        cache: "no-store",
+      }),
+      fetch(`${API_BASE}/api/buyer/purchases`, {
+        credentials: "include",
+        cache: "no-store",
+      }).catch(() => null),
+    ]);
+    if (revRes.ok) {
+      const data = await revRes.json();
       setReviews(extractReviews(data));
+    }
+    if (purRes?.ok) {
+      const pData = await purRes.json();
+      const bought = normalizePurchases(pData);
+      setPurchases(bought);
+      if (!productId && bought[0]?.productId) {
+        setProductId(String(bought[0].productId));
+      }
     }
   }
 
   useEffect(() => {
-    loadReviews().catch(() => {});
+    loadData().catch(() => {});
   }, []);
 
-  async function handleCreate(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     setError("");
     setSubmitting(true);
     try {
-      const res = await fetch(`${API_BASE}/api/reviews`, {
-        method: "POST",
+      const targetProductId = productId.trim();
+      if (!editingId && !targetProductId) {
+        setError("Select a purchased product first.");
+        return;
+      }
+
+      const url = editingId
+        ? `${API_BASE}/api/reviews/${encodeURIComponent(editingId)}`
+        : `${API_BASE}/api/reviews/${encodeURIComponent(targetProductId)}`;
+      const method = editingId ? "PATCH" : "POST";
+
+      const res = await fetch(url, {
+        method,
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
-          productId: productId.trim(),
           rating: Number(rating),
           comment: comment.trim(),
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data?.message || "Could not submit review.");
+        setError(data?.message || "Could not save review.");
         return;
       }
-      setProductId("");
+      setEditingId("");
       setComment("");
-      await loadReviews();
+      setRating(5);
+      await loadData();
     } catch {
-      setError("Network error while submitting review.");
+      setError("Network error while saving review.");
     } finally {
       setSubmitting(false);
     }
@@ -91,9 +126,17 @@ export default function BuyerReviewsPage() {
     }
   }
 
+  const uniquePurchased = Array.from(
+    new Map(
+      purchases
+        .filter((p) => p?.productId)
+        .map((p) => [String(p.productId), p.productTitle || "Purchased Asset"])
+    ).entries()
+  );
+
   return (
     <DashboardPageShell
-      allowedRoles={["buyer"]}
+      allowedRoles={["buyer", "seller", "admin"]}
       loginNextPath="/dashboard/buyer/reviews"
       backHref="/dashboard/buyer"
     >
@@ -111,19 +154,32 @@ export default function BuyerReviewsPage() {
       )}
 
       <form
-        onSubmit={handleCreate}
+        onSubmit={handleSubmit}
         className="grid gap-3 rounded-2xl border border-border bg-card p-6 shadow-xs sm:grid-cols-4"
       >
-        <input
-          required
-          value={productId}
-          onChange={(e) => setProductId(e.target.value)}
-          placeholder="Purchased Product ID"
-          className="rounded-xl border border-border bg-background px-3 py-2 text-sm"
-        />
+        {!editingId ? (
+          <select
+            required
+            value={productId}
+            onChange={(e) => setProductId(e.target.value)}
+            className="rounded-xl border border-border bg-background px-3 py-2 text-sm"
+          >
+            <option value="">Select purchased product</option>
+            {uniquePurchased.map(([pid, title]) => (
+              <option key={pid} value={pid}>
+                {title}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <div className="flex items-center rounded-xl border border-border bg-muted px-3 py-2 text-xs font-medium text-muted-foreground">
+            Editing review
+          </div>
+        )}
+
         <select
           value={rating}
-          onChange={(e) => setRating(e.target.value)}
+          onChange={(e) => setRating(Number(e.target.value))}
           className="rounded-xl border border-border bg-background px-3 py-2 text-sm"
         >
           {[5, 4, 3, 2, 1].map((n) => (
@@ -132,6 +188,7 @@ export default function BuyerReviewsPage() {
             </option>
           ))}
         </select>
+
         <input
           required
           value={comment}
@@ -139,14 +196,32 @@ export default function BuyerReviewsPage() {
           placeholder="Write your review..."
           className="rounded-xl border border-border bg-background px-3 py-2 text-sm"
         />
-        <Button type="submit" disabled={submitting} className="h-10">
-          {submitting ? "Submitting..." : "Submit Review"}
-        </Button>
+
+        <div className="flex gap-2">
+          <Button type="submit" disabled={submitting} className="h-10 flex-1">
+            {submitting ? "Saving..." : editingId ? "Update" : "Submit"}
+          </Button>
+          {editingId && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setEditingId("");
+                setComment("");
+              }}
+              className="h-10 px-3"
+            >
+              Cancel
+            </Button>
+          )}
+        </div>
       </form>
 
       <section className="space-y-3 rounded-2xl border border-border bg-card p-6 shadow-xs">
         {reviews.length === 0 ? (
-          <p className="text-sm text-muted-foreground">You have not submitted any reviews yet.</p>
+          <p className="text-sm text-muted-foreground">
+            You have not submitted any reviews yet.
+          </p>
         ) : (
           reviews.map((rev) => {
             const id = String(rev._id || rev.id);
@@ -164,6 +239,18 @@ export default function BuyerReviewsPage() {
                     <Star className="h-3.5 w-3.5 fill-primary text-primary" />
                     {rev.rating}
                   </span>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setEditingId(id);
+                      setProductId(String(rev.productId || ""));
+                      setRating(Number(rev.rating || 5));
+                      setComment(rev.comment || "");
+                    }}
+                    className="h-8 px-2.5 text-xs"
+                  >
+                    <Edit3 className="h-3.5 w-3.5" />
+                  </Button>
                   <Button
                     variant="secondary"
                     disabled={deletingId === id}
