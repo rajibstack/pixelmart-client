@@ -7,22 +7,18 @@ import { Sparkles, ArrowRight, Layers, Code2, Palette } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/Button";
+import { FeaturedProductsSection } from "@/components/home/FeaturedProductsSection";
 import { TrendingProductsSection } from "@/components/home/TrendingProductsSection";
+import { FeaturedCreatorsSection } from "@/components/home/FeaturedCreatorsSection";
+import { WhyChooseSection } from "@/components/home/WhyChooseSection";
+import { CustomerReviewsSection } from "@/components/home/CustomerReviewsSection";
+import { HowItWorksSection } from "@/components/home/HowItWorksSection";
+import { BecomeSellerSection } from "@/components/home/BecomeSellerSection";
 import { RoleWorkflowsSection } from "@/components/home/RoleWorkflowsSection";
 import { authClient } from "@/lib/auth-client";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
-
-const CATEGORIES = [
-  "All",
-  "UI Kits",
-  "Templates",
-  "Source Code",
-  "Graphics",
-  "Icons",
-  "E-Books",
-];
 
 const featuredCategories = [
   {
@@ -48,19 +44,19 @@ const featuredCategories = [
   },
 ];
 
-function extractProducts(payload) {
+function extractArray(payload, key) {
   if (Array.isArray(payload)) return payload;
   if (Array.isArray(payload?.data)) return payload.data;
-  if (Array.isArray(payload?.products)) return payload.products;
+  if (key && Array.isArray(payload?.[key])) return payload[key];
   return [];
 }
 
 export default function Home() {
   const router = useRouter();
-  const [products, setProducts] = useState([]);
+  const [featured, setFeatured] = useState([]);
+  const [trending, setTrending] = useState([]);
+  const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState("All");
-  const [searchQuery, setSearchQuery] = useState("");
   const [wishlistIds, setWishlistIds] = useState([]);
   const [toastMessage, setToastMessage] = useState("");
 
@@ -69,27 +65,51 @@ export default function Home() {
 
   function handleSearch(query) {
     const trimmed = String(query || "").trim();
-    setSearchQuery(trimmed);
     router.push(trimmed ? `/catalog?q=${encodeURIComponent(trimmed)}` : "/catalog");
   }
 
   useEffect(() => {
     let active = true;
-    async function loadProducts() {
+    async function loadHomeData() {
       try {
-        const res = await fetch(`${API_BASE}/api/products`, {
-          cache: "no-store",
-        });
-        if (!res.ok) throw new Error("Failed to fetch products");
-        const data = await res.json();
-        if (active) setProducts(extractProducts(data));
+        const [featuredRes, trendingRes, reviewsRes] = await Promise.all([
+          fetch(`${API_BASE}/api/products?status=approved&limit=6`, {
+            cache: "no-store",
+          }),
+          fetch(
+            `${API_BASE}/api/products?status=approved&sort=best-selling&limit=6`,
+            { cache: "no-store" }
+          ),
+          fetch(`${API_BASE}/api/reviews?limit=4`, { cache: "no-store" }).catch(
+            () => null
+          ),
+        ]);
+
+        const featuredJson = featuredRes?.ok ? await featuredRes.json() : [];
+        const trendingJson = trendingRes?.ok ? await trendingRes.json() : [];
+        const reviewsJson = reviewsRes?.ok ? await reviewsRes.json() : [];
+
+        if (!active) return;
+
+        const featuredList = extractArray(featuredJson, "products");
+        const trendingList = extractArray(trendingJson, "products").sort(
+          (a, b) => Number(b.totalSales || 0) - Number(a.totalSales || 0)
+        );
+
+        setFeatured(featuredList);
+        setTrending(trendingList.length > 0 ? trendingList : featuredList);
+        setReviews(extractArray(reviewsJson, "reviews"));
       } catch {
-        if (active) setProducts([]);
+        if (active) {
+          setFeatured([]);
+          setTrending([]);
+          setReviews([]);
+        }
       } finally {
         if (active) setLoading(false);
       }
     }
-    loadProducts();
+    loadHomeData();
     return () => {
       active = false;
     };
@@ -104,22 +124,20 @@ export default function Home() {
     }
   }, []);
 
-  const filteredProducts = useMemo(() => {
-    return products.filter((item) => {
-      const matchesCategory =
-        selectedCategory === "All" ||
-        String(item?.category || "").toLowerCase() ===
-          selectedCategory.toLowerCase();
-      const q = searchQuery.trim().toLowerCase();
-      const matchesSearch =
-        !q ||
-        String(item?.title || item?.name || "")
-          .toLowerCase()
-          .includes(q) ||
-        String(item?.category || "").toLowerCase().includes(q);
-      return matchesCategory && matchesSearch;
+  const creators = useMemo(() => {
+    const map = new Map();
+    [...featured, ...trending].forEach((item) => {
+      const name = item?.sellerName || item?.seller?.name || "Verified Creator";
+      const image = item?.sellerImage || item?.seller?.image || "";
+      const prev = map.get(name);
+      if (prev) {
+        prev.count += 1;
+      } else {
+        map.set(name, { name, image, count: 1 });
+      }
     });
-  }, [products, selectedCategory, searchQuery]);
+    return Array.from(map.values()).slice(0, 4);
+  }, [featured, trending]);
 
   function notify(msg) {
     setToastMessage(msg);
@@ -135,9 +153,7 @@ export default function Home() {
     setWishlistIds(next);
     localStorage.setItem("pixelmart_wishlist", JSON.stringify(next));
     window.dispatchEvent(new Event("pixelmart:wishlist-updated"));
-    notify(
-      next.includes(id) ? "Added to wishlist" : "Removed from wishlist"
-    );
+    notify(next.includes(id) ? "Added to wishlist" : "Removed from wishlist");
   }
 
   function handleAddToCart(product) {
@@ -154,7 +170,7 @@ export default function Home() {
             {
               id,
               title: product?.title || product?.name || "Digital Asset",
-              price: Number(product?.price || 0),
+              price: Number(product?.discountPrice || product?.price || 0),
               category: product?.category || "UI Kits",
               qty: 1,
             },
@@ -239,20 +255,31 @@ export default function Home() {
           })}
         </section>
 
-        <TrendingProductsSection
-          categories={CATEGORIES}
-          selectedCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
+        <FeaturedProductsSection
+          products={featured}
           loading={loading}
-          products={filteredProducts}
           wishlistIds={wishlistIds}
           onToggleWishlist={handleToggleWishlist}
           onAddToCart={handleAddToCart}
-          onResetFilters={() => {
-            setSelectedCategory("All");
-            setSearchQuery("");
-          }}
         />
+
+        <TrendingProductsSection
+          products={trending}
+          loading={loading}
+          wishlistIds={wishlistIds}
+          onToggleWishlist={handleToggleWishlist}
+          onAddToCart={handleAddToCart}
+        />
+
+        <FeaturedCreatorsSection creators={creators} />
+
+        <WhyChooseSection />
+
+        <CustomerReviewsSection reviews={reviews} />
+
+        <HowItWorksSection />
+
+        <BecomeSellerSection />
 
         <RoleWorkflowsSection />
       </main>
