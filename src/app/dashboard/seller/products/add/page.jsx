@@ -1,10 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  ArrowLeft,
   Upload,
   Image as ImageIcon,
   FileArchive,
@@ -12,11 +10,10 @@ import {
   AlertCircle,
   Lock,
 } from "lucide-react";
-import { Logo } from "@/components/layout/Logo";
+import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
-import { authClient } from "@/lib/auth-client";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
@@ -35,8 +32,6 @@ const maxFileSizeMb = 250;
 
 export default function AddProductPage() {
   const router = useRouter();
-  const [user, setUser] = useState(null);
-  const [checking, setChecking] = useState(true);
 
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("UI Kits");
@@ -55,42 +50,6 @@ export default function AddProductPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-
-  useEffect(() => {
-    let active = true;
-
-    async function guardSeller() {
-      try {
-        const session = await authClient.getSession();
-        if (!active) return;
-
-        const currentUser = session?.data?.user || null;
-        if (!currentUser) {
-          router.replace("/login?next=/dashboard/seller/products/add");
-          return;
-        }
-
-        if (currentUser.role === "admin") {
-          router.replace("/dashboard/admin");
-          return;
-        }
-
-        if (currentUser.role !== "seller") {
-          router.replace("/become-a-seller");
-          return;
-        }
-
-        setUser(currentUser);
-      } finally {
-        if (active) setChecking(false);
-      }
-    }
-
-    guardSeller();
-    return () => {
-      active = false;
-    };
-  }, [router]);
 
   async function handleThumbnailUpload(e) {
     const file = e.target.files?.[0];
@@ -235,30 +194,16 @@ export default function AddProductPage() {
     }
   }
 
-  if (checking) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-muted/30 text-sm text-muted-foreground">
-        Verifying seller access...
-      </div>
-    );
-  }
-
   return (
-    <div className="flex min-h-screen flex-col bg-muted/30 text-foreground">
-      <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-          <Logo />
-          <Link href="/dashboard/seller">
-            <Button variant="secondary" className="h-9 px-3.5 text-xs">
-              <ArrowLeft className="h-4 w-4" />
-              Back to Overview
-            </Button>
-          </Link>
-        </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-10 sm:px-6 lg:px-8">
-        <section className="rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-8">
+    <DashboardPageShell
+      allowedRoles={["seller"]}
+      loginNextPath="/dashboard/seller/products/add"
+      backHref="/dashboard/seller"
+      backLabel="Back to Overview"
+      loadingText="Verifying seller access..."
+    >
+      {(user) => (
+        <section className="mx-auto w-full max-w-4xl rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-8">
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
             <div>
               <Badge variant="secondary" className="font-mono text-[11px] uppercase">
@@ -400,7 +345,7 @@ export default function AddProductPage() {
               />
             </div>
 
-            <div className="rounded-2xl border border-border bg-muted/30 p-4 space-y-4">
+            <div className="space-y-4 rounded-2xl border border-border bg-muted/30 p-4">
               <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
                 <Lock className="h-4 w-4 text-primary" />
                 <span>Private Digital Product File (Stored via Storage Key)</span>
@@ -535,7 +480,7 @@ export default function AddProductPage() {
             </div>
           </form>
         </section>
-      </main>
-    </div>
+      )}
+    </DashboardPageShell>
   );
 }
