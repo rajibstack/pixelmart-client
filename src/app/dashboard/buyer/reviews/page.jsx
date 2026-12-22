@@ -8,6 +8,13 @@ import { Button } from "@/components/ui/Button";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
+function extractReviews(payload) {
+  if (Array.isArray(payload?.reviews)) return payload.reviews;
+  if (Array.isArray(payload?.data?.reviews)) return payload.data.reviews;
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
+
 export default function BuyerReviewsPage() {
   const [reviews, setReviews] = useState([]);
   const [productId, setProductId] = useState("");
@@ -24,7 +31,7 @@ export default function BuyerReviewsPage() {
     });
     if (res.ok) {
       const data = await res.json();
-      setReviews(Array.isArray(data?.reviews) ? data.reviews : []);
+      setReviews(extractReviews(data));
     }
   }
 
@@ -55,6 +62,8 @@ export default function BuyerReviewsPage() {
       setProductId("");
       setComment("");
       await loadReviews();
+    } catch {
+      setError("Network error while submitting review.");
     } finally {
       setSubmitting(false);
     }
@@ -62,15 +71,21 @@ export default function BuyerReviewsPage() {
 
   async function handleDelete(id) {
     const key = String(id);
+    setError("");
     setDeletingId(key);
     try {
       const res = await fetch(`${API_BASE}/api/reviews/${encodeURIComponent(key)}`, {
         method: "DELETE",
         credentials: "include",
       });
-      if (res.ok) {
-        setReviews((prev) => prev.filter((r) => String(r._id || r.id) !== key));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data?.message || "Could not delete review.");
+        return;
       }
+      setReviews((prev) => prev.filter((r) => String(r._id || r.id) !== key));
+    } catch {
+      setError("Network error while deleting review.");
     } finally {
       setDeletingId("");
     }

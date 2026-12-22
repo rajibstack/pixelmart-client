@@ -25,6 +25,13 @@ import {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
+function extractSales(payload) {
+  if (Array.isArray(payload?.sales)) return payload.sales;
+  if (Array.isArray(payload?.data?.sales)) return payload.data.sales;
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
+
 export default function SellerDashboardOverviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -57,14 +64,15 @@ export default function SellerDashboardOverviewPage() {
 
         if (dashboardRes.ok) {
           const data = await dashboardRes.json();
-          if (data?.stats) {
-            setStats((prev) => ({ ...prev, ...data.stats }));
+          const payload = data?.data && typeof data.data === "object" ? data.data : data;
+          if (payload?.stats) {
+            setStats((prev) => ({ ...prev, ...payload.stats }));
           }
         }
 
         if (salesRes.ok) {
           const data = await salesRes.json();
-          const rows = Array.isArray(data?.sales) ? data.sales : [];
+          const rows = extractSales(data);
           setRecentSales(rows.slice(0, 5));
         }
       } catch (err) {

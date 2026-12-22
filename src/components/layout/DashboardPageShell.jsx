@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, LogOut, Menu, X } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
+import { DashboardFooter } from "@/components/layout/DashboardFooter";
 import { authClient } from "@/lib/auth-client";
 import { getDashboardNavItems } from "@/lib/dashboard-nav";
 
@@ -39,8 +40,6 @@ function readStoredSidebarCollapsed() {
 export function DashboardPageShell({
   allowedRoles,
   loginNextPath,
-  backHref = "/dashboard",
-  backLabel = "Back to Overview",
   loadingText = "Loading dashboard...",
   children,
 }) {
@@ -218,75 +217,74 @@ export function DashboardPageShell({
 
   return (
     <div className="flex min-h-screen flex-col bg-muted/30 text-foreground">
-      <Navbar
-        user={user}
-        variant="dashboard"
-        backHref={backHref}
-        backLabel={backLabel}
-      />
+      <Navbar user={user} variant="dashboard" />
 
-      <div className="flex flex-1">
-        <aside
-          className={`sticky top-16 hidden h-[calc(100vh-4rem)] shrink-0 flex-col justify-between border-r border-border bg-card transition-all duration-200 lg:flex ${
-            collapsed ? "w-20 p-3" : "w-64 p-4"
-          }`}
-        >
-          <button
-            type="button"
-            onClick={handleToggleSidebar}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            className="absolute top-6 -right-3 z-20 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition hover:border-primary/40 hover:text-foreground"
+      <div className="flex flex-1 flex-col">
+        <div className="flex flex-1">
+          <aside
+            className={`sticky top-16 hidden h-[calc(100vh-4rem)] shrink-0 flex-col justify-between border-r border-border bg-card transition-all duration-200 lg:flex ${
+              collapsed ? "w-20 p-3" : "w-64 p-4"
+            }`}
           >
-            {collapsed ? (
-              <ChevronRight className="h-3.5 w-3.5" />
-            ) : (
-              <ChevronLeft className="h-3.5 w-3.5" />
-            )}
-          </button>
-
-          {sidebarContent(collapsed)}
-        </aside>
-
-        {mobileDrawerOpen && (
-          <div className="fixed inset-0 z-50 flex lg:hidden">
-            <div
-              className="fixed inset-0 bg-black/40"
-              onClick={() => setMobileDrawerOpen(false)}
-            />
-            <aside className="relative z-10 flex h-full w-72 flex-col justify-between border-r border-border bg-card p-4 shadow-xl">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Menu
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setMobileDrawerOpen(false)}
-                  aria-label="Close sidebar"
-                  className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              {sidebarContent(false)}
-            </aside>
-          </div>
-        )}
-
-        <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
-          <div className="flex lg:hidden">
             <button
               type="button"
-              onClick={() => setMobileDrawerOpen(true)}
-              className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground shadow-xs"
+              onClick={handleToggleSidebar}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              className="absolute top-6 -right-3 z-20 flex h-6 w-6 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition hover:border-primary/40 hover:text-foreground"
             >
-              <Menu className="h-4 w-4" />
-              Dashboard Menu
+              {collapsed ? (
+                <ChevronRight className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronLeft className="h-3.5 w-3.5" />
+              )}
             </button>
-          </div>
 
-          {typeof children === "function" ? children(user) : children}
-        </main>
+            {sidebarContent(collapsed)}
+          </aside>
+
+          {mobileDrawerOpen && (
+            <div className="fixed inset-0 z-50 flex lg:hidden">
+              <div
+                className="fixed inset-0 bg-black/40"
+                onClick={() => setMobileDrawerOpen(false)}
+              />
+              <aside className="relative z-10 flex h-full w-72 flex-col justify-between border-r border-border bg-card p-4 shadow-xl">
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Menu
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMobileDrawerOpen(false)}
+                    aria-label="Close sidebar"
+                    className="rounded-lg p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                {sidebarContent(false)}
+              </aside>
+            </div>
+          )}
+
+          <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6 lg:px-8">
+            <div className="flex lg:hidden">
+              <button
+                type="button"
+                onClick={() => setMobileDrawerOpen(true)}
+                className="inline-flex items-center gap-2 rounded-xl border border-border bg-card px-3.5 py-2 text-xs font-semibold text-foreground shadow-xs"
+              >
+                <Menu className="h-4 w-4" />
+                Dashboard Menu
+              </button>
+            </div>
+
+            {typeof children === "function" ? children(user) : children}
+          </main>
+        </div>
+
+        <DashboardFooter role={user?.role} />
       </div>
     </div>
   );

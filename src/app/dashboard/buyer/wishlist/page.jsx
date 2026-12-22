@@ -2,39 +2,19 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Heart, Trash2, ArrowUpRight, AlertCircle } from "lucide-react";
+import { Heart, ShoppingCart, Trash2, AlertCircle } from "lucide-react";
 import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/Badge";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
-function normalizeWishlistItems(payload) {
-  const raw =
-    payload?.data ?? payload?.items ?? payload?.wishlist ?? payload?.data?.items ?? [];
-  if (!Array.isArray(raw)) return [];
-
-  return raw.map((item) => {
-    const prod = item?.product && typeof item.product === "object" ? item.product : null;
-    const productId = String(
-      prod?._id ||
-        item?.productId?._id ||
-        item?.productId ||
-        item?._id ||
-        item?.id ||
-        ""
-    );
-
-    return {
-      _id: item?._id || productId,
-      productId,
-      slug: prod?.slug || item?.slug || productId,
-      title: prod?.title || item?.title || "Digital Asset",
-      thumbnail: prod?.thumbnail || item?.thumbnail || "",
-      price: prod?.price ?? item?.price ?? 0,
-      discountPrice: prod?.discountPrice ?? item?.discountPrice,
-    };
-  });
+function extractWishlist(payload) {
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.items)) return payload.items;
+  if (Array.isArray(payload?.wishlist)) return payload.wishlist;
+  if (Array.isArray(payload?.data?.items)) return payload.data.items;
+  return [];
 }
 
 export default function BuyerWishlistPage() {
@@ -43,28 +23,30 @@ export default function BuyerWishlistPage() {
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
 
+  function emitWishlistCount(nextCount) {
+    window.dispatchEvent(
+      new CustomEvent("pixelmart:wishlist-updated", { detail: { count: nextCount } })
+    );
+  }
+
+  function emitCartCount() {
+    window.dispatchEvent(new CustomEvent("pixelmart:cart-updated"));
+  }
+
   useEffect(() => {
     let active = true;
-
-    async function loadWishlist() {
+    async function load() {
       try {
         const res = await fetch(`${API_BASE}/api/wishlist`, {
           credentials: "include",
           cache: "no-store",
         });
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({}));
-          throw new Error(err?.message || "Failed to load wishlist.");
-        }
-        const data = await res.json();
-        const list = normalizeWishlistItems(data);
+        if (!res.ok) throw new Error("Failed to load wishlist.");
+        const data = await res.json().catch(() => ({}));
         if (active) {
+          const list = extractWishlist(data);
           setItems(list);
-          window.dispatchEvent(
-            new CustomEvent("pixelmart:wishlist-updated", {
-              detail: { count: list.length },
-            })
-          );
+          emitWishlistCount(list.length);
         }
       } catch (err) {
         if (active) setError(err?.message || "Could not fetch wishlist.");
@@ -72,42 +54,51 @@ export default function BuyerWishlistPage() {
         if (active) setLoading(false);
       }
     }
-
-    loadWishlist();
+    load();
     return () => {
       active = false;
     };
   }, []);
 
   async function handleRemove(productId) {
-    const key = String(productId || "");
-    if (!key) return;
-
+    const key = String(productId);
     setBusyId(key);
     setError("");
     try {
-      const res = await fetch(`${API_BASE}/api/wishlist/toggle`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({ productId: key }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data?.message || "Could not remove item.");
-      }
-
+      const res = await fetch(
+        `${API_BASE}/api/wishlist/${encodeURIComponent(key)}`,
+        { method: "DELETE", credentials: "include" }
+      );
+      if (!res.ok) throw new Error("Could not remove item.");
       setItems((prev) => {
-        const next = prev.filter((item) => String(item.productId) !== key);
-        window.dispatchEvent(
-          new CustomEvent("pixelmart:wishlist-updated", {
-            detail: { count: next.length },
-          })
+        const next = prev.filter(
+          (it) => String(it?.productId || it?._id || it?.id) !== key
         );
+        emitWishlistCount(next.length);
         return next;
       });
     } catch (err) {
-      setError(err?.message || "Failed to remove from wishlist.");
+      setError(err?.message || "Remove failed.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function handleMoveToCart(item) {
+    const productId = String(item?.productId || item?._id || item?.id);
+    setBusyId(productId);
+    setError("");
+    try {
+      const res = await fetch(`${API_BASE}/api/cart`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ productId, quantity: 1 }),
+      });
+      if (!res.ok) throw new Error("Could not add to cart.");
+      emitCartCount();
+    } catch (err) {
+      setError(err?.message || "Add to cart failed.");
     } finally {
       setBusyId("");
     }
@@ -115,21 +106,17 @@ export default function BuyerWishlistPage() {
 
   return (
     <DashboardPageShell
-      allowedRoles={["buyer"]}
+      allowedRoles={["buyer", "seller", "admin"]}
       loginNextPath="/dashboard/buyer/wishlist"
-      backHref="/dashboard/buyer"
-      backLabel="Back to Overview"
+      loadingText="Loading wishlist..."
     >
       <section className="rounded-3xl border border-border bg-card p-6 shadow-xs">
         <Badge variant="secondary" className="font-mono text-[11px] uppercase">
           Saved Items
         </Badge>
         <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
-          Wishlist
+          My Wishlist
         </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Assets you bookmarked for later purchase.
-        </p>
       </section>
 
       {error && (
@@ -139,67 +126,68 @@ export default function BuyerWishlistPage() {
         </div>
       )}
 
-      <section className="rounded-2xl border border-border bg-card p-6 shadow-xs">
-        {loading ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">
-            Loading wishlist...
-          </p>
-        ) : items.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/30 px-6 py-14 text-center">
-            <Heart className="mb-3 h-10 w-10 text-muted-foreground" />
-            <h2 className="text-lg font-bold text-foreground">Your wishlist is empty</h2>
-            <Link href="/catalog" className="mt-4">
-              <Button className="h-10 px-5">Browse Catalog</Button>
-            </Link>
-          </div>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {items.map((item, idx) => {
-              const id = String(item.productId || item._id || idx);
-              const price = Number(item.discountPrice ?? item.price ?? 0);
-              return (
-                <div
-                  key={id}
-                  className="flex flex-col justify-between rounded-2xl border border-border bg-background p-4"
-                >
-                  <div>
-                    {item.thumbnail && (
-                      <img
-                        src={item.thumbnail}
-                        alt={item.title || "Asset"}
-                        className="mb-3 h-36 w-full rounded-xl object-cover"
-                      />
-                    )}
-                    <p className="font-semibold text-foreground">
-                      {item.title || "Digital Asset"}
-                    </p>
-                    <p className="mt-1 text-sm font-bold text-primary">
-                      ${price.toFixed(2)}
-                    </p>
-                  </div>
-
-                  <div className="mt-4 flex items-center justify-between gap-2">
-                    <Link href={`/products/${item.slug || id}`} className="flex-1">
-                      <Button variant="secondary" className="h-9 w-full text-xs">
-                        View
-                        <ArrowUpRight className="h-3.5 w-3.5" />
-                      </Button>
-                    </Link>
-                    <Button
-                      variant="secondary"
-                      disabled={busyId === id}
-                      onClick={() => handleRemove(item.productId)}
-                      className="h-9 px-3 text-xs text-destructive"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
+      {loading ? (
+        <p className="py-10 text-center text-sm text-muted-foreground">
+          Loading saved assets...
+        </p>
+      ) : items.length === 0 ? (
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card px-6 py-14 text-center">
+          <Heart className="mb-3 h-10 w-10 text-muted-foreground" />
+          <p className="text-sm text-muted-foreground">Your wishlist is empty.</p>
+          <Link href="/catalog" className="mt-4">
+            <Button className="h-10 px-5">Browse Catalog</Button>
+          </Link>
+        </div>
+      ) : (
+        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {items.map((item) => {
+            const product = item?.product || item;
+            const id = String(product?._id || product?.id || item?.productId);
+            const price = Number(product?.discountPrice ?? product?.price ?? 0);
+            return (
+              <article
+                key={id}
+                className="flex flex-col justify-between rounded-2xl border border-border bg-card p-4 shadow-xs"
+              >
+                <div>
+                  {product?.thumbnail && (
+                    <img
+                      src={product.thumbnail}
+                      alt={product?.title || "Asset"}
+                      className="mb-3 h-40 w-full rounded-xl object-cover"
+                    />
+                  )}
+                  <h2 className="font-bold text-foreground">
+                    {product?.title || "Digital Asset"}
+                  </h2>
+                  <p className="mt-1 text-sm font-semibold text-primary">
+                    ${price.toFixed(2)}
+                  </p>
                 </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
+
+                <div className="mt-4 flex gap-2">
+                  <Button
+                    onClick={() => handleMoveToCart(item)}
+                    disabled={busyId === id}
+                    className="h-9 flex-1 text-xs"
+                  >
+                    <ShoppingCart className="h-3.5 w-3.5" />
+                    Add to Cart
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    onClick={() => handleRemove(id)}
+                    disabled={busyId === id}
+                    className="h-9 px-3 text-xs"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </article>
+            );
+          })}
+        </section>
+      )}
     </DashboardPageShell>
   );
 }

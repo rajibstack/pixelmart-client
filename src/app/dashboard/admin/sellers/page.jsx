@@ -15,6 +15,20 @@ import {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
+function extractList(payload, key) {
+  if (Array.isArray(payload?.[key])) return payload[key];
+  if (Array.isArray(payload?.data?.[key])) return payload.data[key];
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
+
+function normalizeStatus(status) {
+  const raw = String(status || "Pending").trim().toLowerCase();
+  if (raw === "approved") return "Approved";
+  if (raw === "rejected") return "Rejected";
+  return "Pending";
+}
+
 export default function AdminSellersPage() {
   const [apps, setApps] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -31,7 +45,7 @@ export default function AdminSellersPage() {
       });
       if (!res.ok) throw new Error("Failed to load seller applications.");
       const d = await res.json();
-      setApps(Array.isArray(d?.applications) ? d.applications : []);
+      setApps(extractList(d, "applications"));
       setError("");
     } catch (e) {
       setError(e?.message || "Could not fetch applications.");
@@ -116,28 +130,29 @@ export default function AdminSellersPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {apps.map((a) => {
-                const id = String(a._id || a.id);
+              {apps.map((a, i) => {
+                const id = String(a._id || a.id || i);
+                const status = normalizeStatus(a.status ?? a.applicationStatus);
                 return (
                   <TableRow key={id}>
-                    <TableCell className="font-semibold">{a.storeName}</TableCell>
-                    <TableCell>{a.email || a.userId}</TableCell>
+                    <TableCell className="font-semibold">{a.storeName || "—"}</TableCell>
+                    <TableCell>{a.email || a.payoutEmail || a.userId || "—"}</TableCell>
                     <TableCell>
                       <Badge
                         variant={
-                          a.status === "Approved"
+                          status === "Approved"
                             ? "default"
-                            : a.status === "Rejected"
+                            : status === "Rejected"
                               ? "destructive"
                               : "secondary"
                         }
                       >
-                        {a.status || "Pending"}
+                        {status}
                       </Badge>
                     </TableCell>
                     <TableCell className="space-x-2 text-right">
                       <Button
-                        disabled={busyId === id || a.status === "Approved"}
+                        disabled={busyId === id || status === "Approved"}
                         onClick={() => decide(id, "Approved")}
                         className="h-8 text-xs"
                       >
@@ -145,7 +160,7 @@ export default function AdminSellersPage() {
                       </Button>
                       <Button
                         variant="secondary"
-                        disabled={busyId === id || a.status === "Rejected"}
+                        disabled={busyId === id || status === "Rejected"}
                         onClick={() => decide(id, "Rejected")}
                         className="h-8 text-xs text-destructive"
                       >

@@ -1,7 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { cn } from "cn";
+import { clsx } from "clsx";
+import { twMerge } from "tailwind-merge";
+
+function cn(...inputs) {
+  return twMerge(clsx(inputs));
+}
 
 function Table({ className, ...props }) {
   return (

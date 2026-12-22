@@ -36,9 +36,10 @@ export default function SellerEarningsPage() {
         }
 
         const data = await res.json();
+        const payload = data?.data && typeof data.data === "object" ? data.data : data;
         if (active) {
-          setStats(data?.stats || { estimatedEarnings: 0, totalSales: 0 });
-          setSeries(Array.isArray(data?.monthlySeries) ? data.monthlySeries : []);
+          setStats(payload?.stats || { estimatedEarnings: 0, totalSales: 0 });
+          setSeries(Array.isArray(payload?.monthlySeries) ? payload.monthlySeries : []);
         }
       } catch (err) {
         if (active) setError(err?.message || "Could not fetch earnings summary.");
@@ -53,9 +54,9 @@ export default function SellerEarningsPage() {
     };
   }, []);
 
-  const netEarnings = Number(stats.estimatedEarnings || 0);
-  const grossEstimate = netEarnings / 0.9;
-  const platformFee = grossEstimate - netEarnings;
+  const netEarnings = Math.max(0, Number(stats.estimatedEarnings || 0));
+  const grossEstimate = netEarnings > 0 ? netEarnings / 0.9 : 0;
+  const platformFee = Math.max(0, grossEstimate - netEarnings);
 
   return (
     <DashboardPageShell

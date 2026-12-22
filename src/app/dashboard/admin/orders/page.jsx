@@ -14,6 +14,13 @@ import {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
+function extractList(payload, key) {
+  if (Array.isArray(payload?.[key])) return payload[key];
+  if (Array.isArray(payload?.data?.[key])) return payload.data[key];
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
+
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -35,7 +42,7 @@ export default function AdminOrdersPage() {
       })
       .then((d) => {
         if (active) {
-          setOrders(Array.isArray(d?.orders) ? d.orders : []);
+          setOrders(extractList(d, "orders"));
           setError("");
         }
       })
@@ -86,12 +93,12 @@ export default function AdminOrdersPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {orders.map((o) => (
-                <TableRow key={String(o._id || o.orderId)}>
+              {orders.map((o, i) => (
+                <TableRow key={String(o._id || o.orderId || i)}>
                   <TableCell className="font-mono text-xs">{o.orderId || o._id}</TableCell>
-                  <TableCell>{o.buyerEmail || o.buyerId}</TableCell>
+                  <TableCell>{o.buyerEmail || o.buyerName || o.buyerId || "—"}</TableCell>
                   <TableCell className="font-semibold">
-                    ${Number(o.totalAmount || 0).toFixed(2)}
+                    ${Number(o.totalAmount ?? o.amount ?? 0).toFixed(2)}
                   </TableCell>
                   <TableCell>
                     <Badge>{o.status || "paid"}</Badge>

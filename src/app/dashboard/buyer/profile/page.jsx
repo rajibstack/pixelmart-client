@@ -1,123 +1,141 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Save } from "lucide-react";
+import { Save, AlertCircle, CheckCircle2 } from "lucide-react";
 import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/Badge";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
-function BuyerProfileForm({ user }) {
-  const [name, setName] = useState(user?.name || "");
-  const [image, setImage] = useState(user?.image || "");
-  const [phone, setPhone] = useState(user?.phone || "");
-  const [bio, setBio] = useState(user?.bio || "");
+function BuyerProfileEditor({ user }) {
   const [saving, setSaving] = useState(false);
-  const [status, setStatus] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [profile, setProfile] = useState({
+    name: user?.name || "",
+    email: user?.email || "",
+    image: user?.image || "",
+    phone: user?.phone || "",
+  });
 
   useEffect(() => {
-    setName(user?.name || "");
-    setImage(user?.image || "");
-    setPhone(user?.phone || "");
-    setBio(user?.bio || "");
+    setProfile({
+      name: user?.name || "",
+      email: user?.email || "",
+      image: user?.image || "",
+      phone: user?.phone || "",
+    });
   }, [user]);
 
   async function handleSave(e) {
     e.preventDefault();
-    setStatus("");
-    setError("");
     setSaving(true);
+    setError("");
+    setNotice("");
     try {
       const res = await fetch(`${API_BASE}/api/buyer/profile`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
-          name: name.trim(),
-          image: image.trim(),
-          phone: phone.trim(),
-          bio: bio.trim(),
+          name: profile.name.trim(),
+          image: profile.image.trim(),
+          phone: profile.phone.trim(),
         }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data?.message || "Could not update profile.");
-        return;
-      }
-      setStatus("Profile updated.");
-    } catch {
-      setError("Network error while updating profile.");
+      if (!res.ok) throw new Error(data?.message || "Failed to update profile.");
+      setNotice("Profile updated.");
+    } catch (err) {
+      setError(err?.message || "Could not save profile.");
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <form
-      onSubmit={handleSave}
-      className="space-y-4 rounded-3xl border border-border bg-card p-6 shadow-xs"
-    >
-      <div className="grid gap-4 sm:grid-cols-2">
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Name"
-          className="rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm"
-        />
-        <input
-          disabled
-          value={user?.email || ""}
-          className="rounded-xl border border-border bg-muted px-3.5 py-2.5 text-sm text-muted-foreground"
-        />
-        <input
-          value={image}
-          onChange={(e) => setImage(e.target.value)}
-          placeholder="Profile Image URL"
-          className="rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm"
-        />
-        <input
-          value={phone}
-          onChange={(e) => setPhone(e.target.value)}
-          placeholder="Phone"
-          className="rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm"
-        />
-        <textarea
-          rows={4}
-          value={bio}
-          onChange={(e) => setBio(e.target.value)}
-          placeholder="Bio"
-          className="rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm sm:col-span-2"
-        />
-      </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
-      {status && <p className="text-sm text-primary">{status}</p>}
-      <Button type="submit" disabled={saving} className="h-10 px-5">
-        <Save className="h-4 w-4" />
-        {saving ? "Saving..." : "Save Profile"}
-      </Button>
-    </form>
+    <>
+      {error && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+      {notice && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-primary/30 bg-accent px-4 py-3 text-sm text-foreground">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
+          <span>{notice}</span>
+        </div>
+      )}
+      <form
+        onSubmit={handleSave}
+        className="space-y-4 rounded-3xl border border-border bg-card p-6 shadow-xs"
+      >
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold">Display Name</label>
+            <input
+              value={profile.name}
+              onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))}
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold">Email (Locked)</label>
+            <input
+              disabled
+              value={profile.email}
+              className="w-full rounded-xl border border-border bg-muted px-3.5 py-2.5 text-sm text-muted-foreground"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold">Profile Image URL</label>
+            <input
+              value={profile.image}
+              onChange={(e) => setProfile((p) => ({ ...p, image: e.target.value }))}
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1.5 block text-xs font-semibold">Phone</label>
+            <input
+              value={profile.phone}
+              onChange={(e) => setProfile((p) => ({ ...p, phone: e.target.value }))}
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm"
+            />
+          </div>
+        </div>
+        <div className="flex justify-end">
+          <Button type="submit" disabled={saving} className="h-10 px-5">
+            <Save className="h-4 w-4" />
+            {saving ? "Saving..." : "Save Profile"}
+          </Button>
+        </div>
+      </form>
+    </>
   );
 }
 
 export default function BuyerProfilePage() {
   return (
     <DashboardPageShell
-      allowedRoles={["buyer"]}
+      allowedRoles={["buyer", "seller", "admin"]}
       loginNextPath="/dashboard/buyer/profile"
-      backHref="/dashboard/buyer"
+      loadingText="Loading buyer profile..."
     >
       {(user) => (
-        <>
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
           <section className="rounded-3xl border border-border bg-card p-6 shadow-xs">
             <Badge variant="secondary" className="font-mono text-[11px] uppercase">
-              Account
+              Account Identity
             </Badge>
-            <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">Buyer Profile</h1>
+            <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+              My Profile
+            </h1>
           </section>
-          <BuyerProfileForm user={user} />
-        </>
+          <BuyerProfileEditor user={user} />
+        </div>
       )}
     </DashboardPageShell>
   );

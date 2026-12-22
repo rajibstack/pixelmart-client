@@ -16,6 +16,13 @@ import {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
+function extractSales(payload) {
+  if (Array.isArray(payload?.sales)) return payload.sales;
+  if (Array.isArray(payload?.data?.sales)) return payload.data.sales;
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
+
 export default function SellerSalesPage() {
   const [sales, setSales] = useState([]);
   const [summary, setSummary] = useState({
@@ -41,15 +48,16 @@ export default function SellerSalesPage() {
         }
 
         const data = await res.json();
-        const rows = Array.isArray(data?.sales) ? data.sales : [];
+        const payload = data?.data && typeof data.data === "object" ? data.data : data;
+        const rows = extractSales(data);
         if (active) {
           setSales(rows);
-          if (data?.summary) {
+          if (payload?.summary) {
             setSummary({
-              totalOrders: Number(data.summary.totalOrders ?? rows.length),
-              gmv: Number(data.summary.gmv ?? 0),
-              platformFeeTotal: Number(data.summary.platformFeeTotal ?? 0),
-              netEarnings: Number(data.summary.netEarnings ?? 0),
+              totalOrders: Number(payload.summary.totalOrders ?? rows.length),
+              gmv: Number(payload.summary.gmv ?? 0),
+              platformFeeTotal: Number(payload.summary.platformFeeTotal ?? 0),
+              netEarnings: Number(payload.summary.netEarnings ?? 0),
             });
           } else {
             const gmv = rows.reduce((s, r) => s + Number(r.price ?? r.amount ?? 0), 0);

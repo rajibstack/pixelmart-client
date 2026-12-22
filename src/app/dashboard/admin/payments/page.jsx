@@ -14,6 +14,13 @@ import {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
+function extractList(payload, key) {
+  if (Array.isArray(payload?.[key])) return payload[key];
+  if (Array.isArray(payload?.data?.[key])) return payload.data[key];
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
+
 export default function AdminPaymentsPage() {
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -35,7 +42,7 @@ export default function AdminPaymentsPage() {
       })
       .then((d) => {
         if (active) {
-          setPayments(Array.isArray(d?.payments) ? d.payments : []);
+          setPayments(extractList(d, "payments"));
           setError("");
         }
       })
@@ -93,7 +100,7 @@ export default function AdminPaymentsPage() {
                   </TableCell>
                   <TableCell>{p.gateway || "Stripe"}</TableCell>
                   <TableCell className="font-semibold">
-                    ${Number(p.amount || 0).toFixed(2)}
+                    ${Number(p.amount ?? p.totalAmount ?? 0).toFixed(2)}
                   </TableCell>
                   <TableCell>
                     <Badge>{p.status || "paid"}</Badge>

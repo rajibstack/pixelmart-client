@@ -16,6 +16,13 @@ import {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
+function extractList(payload, key) {
+  if (Array.isArray(payload?.[key])) return payload[key];
+  if (Array.isArray(payload?.data?.[key])) return payload.data[key];
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
+
 export default function AdminReviewsPage() {
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -31,7 +38,7 @@ export default function AdminReviewsPage() {
       });
       if (!res.ok) throw new Error("Failed to load reviews.");
       const d = await res.json();
-      setReviews(Array.isArray(d?.reviews) ? d.reviews : []);
+      setReviews(extractList(d, "reviews"));
       setError("");
     } catch (e) {
       setError(e?.message || "Could not fetch reviews.");
@@ -107,15 +114,15 @@ export default function AdminReviewsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {reviews.map((r) => {
-                const id = String(r._id || r.id);
+              {reviews.map((r, i) => {
+                const id = String(r._id || r.id || i);
                 return (
                   <TableRow key={id}>
                     <TableCell className="font-semibold">
-                      {r.productTitle || r.productId}
+                      {r.productTitle || r.productId || "—"}
                     </TableCell>
-                    <TableCell>{r.reviewerName || "Buyer"}</TableCell>
-                    <TableCell>{r.rating}★</TableCell>
+                    <TableCell>{r.reviewerName || r.author || "Buyer"}</TableCell>
+                    <TableCell>{Number(r.rating || 0)}★</TableCell>
                     <TableCell className="max-w-xs truncate">{r.comment}</TableCell>
                     <TableCell className="text-right">
                       <Button

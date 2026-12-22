@@ -8,7 +8,6 @@ import {
   ShoppingCart,
   Heart,
   ChevronDown,
-  ArrowLeft,
   Menu,
   X,
   LogOut,
@@ -45,8 +44,6 @@ export function Navbar({
   onSearch,
   onSignOut,
   variant = "default",
-  backHref = "",
-  backLabel = "Back to Overview",
 }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -102,6 +99,10 @@ export function Navbar({
     setMobileOpen(false);
   }, [pathname]);
 
+  const activeUser = sessionUser || user;
+  const activeRole = String(activeUser?.role || "buyer").toLowerCase();
+  const showCommerceActions = activeRole !== "admin";
+
   useEffect(() => {
     let active = true;
 
@@ -123,9 +124,12 @@ export function Navbar({
         }
       }
 
-      if (isDashboard || !resolvedUser) {
-        if (active && !cartCount && !isDashboard) setLiveCartCount(0);
-        if (active && !wishlistCount && !isDashboard) setLiveWishlistCount(0);
+      const role = String(resolvedUser?.role || "buyer").toLowerCase();
+      if (!resolvedUser || role === "admin") {
+        if (active) {
+          setLiveCartCount(0);
+          setLiveWishlistCount(0);
+        }
         return;
       }
 
@@ -143,15 +147,19 @@ export function Navbar({
         if (!active) return;
 
         if (cartRes.ok) {
-          const cartData = await cartRes.json();
+          const cartData = await cartRes.json().catch(() => ({}));
           const items = cartData?.data?.items ?? cartData?.items ?? [];
           if (Array.isArray(items)) {
-            setLiveCartCount(items.length);
+            const totalQty = items.reduce(
+              (sum, item) => sum + Number(item?.quantity ?? 1),
+              0
+            );
+            setLiveCartCount(totalQty);
           }
         }
 
         if (wishRes.ok) {
-          const wishData = await wishRes.json();
+          const wishData = await wishRes.json().catch(() => ({}));
           const items =
             wishData?.data ??
             wishData?.items ??
@@ -195,7 +203,7 @@ export function Navbar({
         handleWishlistUpdated
       );
     };
-  }, [pathname, user, cartCount, wishlistCount, isDashboard]);
+  }, [pathname, user]);
 
   function clearCloseTimer() {
     if (closeTimerRef.current) {
@@ -220,6 +228,8 @@ export function Navbar({
     e.preventDefault();
     if (onSearch) {
       onSearch(query.trim());
+    } else if (query.trim()) {
+      router.push(`/catalog?search=${encodeURIComponent(query.trim())}`);
     }
   }
 
@@ -240,8 +250,6 @@ export function Navbar({
     }
   }
 
-  const activeUser = sessionUser || user;
-  const activeRole = String(activeUser?.role || "buyer").toLowerCase();
   const roleItems = useMemo(() => getDashboardNavItems(activeRole), [activeRole]);
   const avatarSrc = !imgError && activeUser?.image ? activeUser.image : "";
   const initials = getInitials(activeUser?.name || activeUser?.email);
@@ -290,16 +298,7 @@ export function Navbar({
         )}
 
         <div className="flex items-center gap-1.5 sm:gap-2">
-          {isDashboard && backHref && (
-            <Link href={backHref} className="hidden sm:inline-flex">
-              <Button variant="secondary" className="h-9 px-3.5 text-xs">
-                <ArrowLeft className="h-4 w-4" />
-                {backLabel}
-              </Button>
-            </Link>
-          )}
-
-          {!isDashboard && (
+          {showCommerceActions && (
             <>
               <Link
                 href="/dashboard/buyer/wishlist"
@@ -345,11 +344,7 @@ export function Navbar({
                   clearCloseTimer();
                   setMenuOpen((prev) => !prev);
                 }}
-                className={
-                  isDashboard
-                    ? "inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card py-1 pr-2.5 pl-1 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted"
-                    : "inline-flex h-9 cursor-pointer items-center gap-2 rounded-full border border-border bg-card py-1 pr-2.5 pl-1 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted"
-                }
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-card py-1 pr-2.5 pl-1 text-sm font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-muted"
               >
                 {avatarSrc ? (
                   <img
@@ -361,12 +356,6 @@ export function Navbar({
                 ) : (
                   <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
                     {initials}
-                  </span>
-                )}
-
-                {!isDashboard && (
-                  <span className="hidden max-w-28 truncate sm:inline">
-                    {activeUser.name || activeUser.email}
                   </span>
                 )}
 
@@ -502,17 +491,6 @@ export function Navbar({
                 ))}
               </div>
             </>
-          )}
-
-          {isDashboard && backHref && (
-            <Link
-              href={backHref}
-              onClick={() => setMobileOpen(false)}
-              className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-foreground hover:bg-muted"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>{backLabel}</span>
-            </Link>
           )}
 
           {activeUser ? (

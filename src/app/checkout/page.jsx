@@ -23,6 +23,19 @@ function extractItems(payload) {
   return Array.isArray(raw) ? raw : [];
 }
 
+function getProductId(item) {
+  return String(
+    item?.productId?._id || item?.product?._id || item?.productId || item?._id || ""
+  );
+}
+
+function getItemPrice(item) {
+  const prod = item?.productId && typeof item.productId === "object" ? item.productId : item;
+  const discount = Number(prod?.discountPrice);
+  const price = Number(prod?.price ?? item?.price ?? 0);
+  return discount > 0 && discount < price ? discount : price;
+}
+
 function CheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -63,7 +76,9 @@ function CheckoutContent() {
           ).catch(() => null);
 
           if (active && confirmRes?.ok) {
-            setNotice("Payment confirmed. Your digital assets are now available in your dashboard.");
+            setNotice(
+              "Payment confirmed. Your digital assets are now available in your dashboard."
+            );
             window.dispatchEvent(
               new CustomEvent("pixelmart:cart-updated", { detail: { count: 0 } })
             );
@@ -112,6 +127,11 @@ function CheckoutContent() {
 
         if (active) {
           setItems(cartItems);
+          window.dispatchEvent(
+            new CustomEvent("pixelmart:cart-updated", {
+              detail: { count: cartItems.length },
+            })
+          );
         }
       } catch {
         if (active) {
@@ -138,9 +158,7 @@ function CheckoutContent() {
 
     setSubmitting(true);
     try {
-      const productIds = items.map((item) =>
-        String(item?.productId?._id || item?.productId || item?._id)
-      );
+      const productIds = items.map(getProductId).filter(Boolean);
 
       const res = await fetch(`${API_BASE}/api/orders/checkout`, {
         method: "POST",
@@ -171,10 +189,7 @@ function CheckoutContent() {
     }
   }
 
-  const subtotal = items.reduce(
-    (sum, item) => sum + Number(item?.price || 0),
-    0
-  );
+  const subtotal = items.reduce((sum, item) => sum + getItemPrice(item), 0);
   const commission = Number((subtotal * 0.1).toFixed(2));
   const sellerShare = Number((subtotal - commission).toFixed(2));
 
@@ -250,23 +265,28 @@ function CheckoutContent() {
               </div>
 
               <div className="divide-y divide-border">
-                {items.map((item) => {
-                  const pid = String(
-                    item?.productId?._id || item?.productId || item?._id
-                  );
+                {items.map((item, idx) => {
+                  const pid = getProductId(item) || String(idx);
+                  const prod =
+                    item?.productId && typeof item.productId === "object"
+                      ? item.productId
+                      : item;
+                  const title = prod?.title || item?.title || "Digital Asset";
+                  const unitPrice = getItemPrice(item);
+
                   return (
                     <div
                       key={pid}
                       className="flex items-center justify-between gap-4 py-3.5"
                     >
                       <div>
-                        <p className="font-semibold text-foreground">{item.title}</p>
+                        <p className="font-semibold text-foreground">{title}</p>
                         <p className="text-xs text-muted-foreground">
                           Instant commercial license
                         </p>
                       </div>
                       <span className="font-bold text-foreground">
-                        ${Number(item.price || 0).toFixed(2)}
+                        ${unitPrice.toFixed(2)}
                       </span>
                     </div>
                   );

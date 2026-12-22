@@ -15,6 +15,20 @@ import {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
+function extractList(payload, key) {
+  if (Array.isArray(payload?.[key])) return payload[key];
+  if (Array.isArray(payload?.data?.[key])) return payload.data[key];
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
+
+function normalizeStatus(status) {
+  const raw = String(status || "Pending").trim().toLowerCase();
+  if (raw === "approved") return "Approved";
+  if (raw === "rejected") return "Rejected";
+  return "Pending";
+}
+
 export default function AdminProductsPage() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -31,7 +45,7 @@ export default function AdminProductsPage() {
       });
       if (!res.ok) throw new Error("Failed to load products.");
       const d = await res.json();
-      setProducts(Array.isArray(d?.products) ? d.products : []);
+      setProducts(extractList(d, "products"));
       setError("");
     } catch (e) {
       setError(e?.message || "Could not fetch products.");
@@ -116,28 +130,29 @@ export default function AdminProductsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {products.map((p) => {
-                const id = String(p._id || p.id);
+              {products.map((p, i) => {
+                const id = String(p._id || p.id || i);
+                const status = normalizeStatus(p.status ?? p.moderationStatus);
                 return (
                   <TableRow key={id}>
                     <TableCell className="font-semibold">{p.title}</TableCell>
-                    <TableCell>{p.category}</TableCell>
+                    <TableCell>{p.category || "—"}</TableCell>
                     <TableCell>
                       <Badge
                         variant={
-                          p.status === "Approved"
+                          status === "Approved"
                             ? "default"
-                            : p.status === "Rejected"
+                            : status === "Rejected"
                               ? "destructive"
                               : "secondary"
                         }
                       >
-                        {p.status || "Pending"}
+                        {status}
                       </Badge>
                     </TableCell>
                     <TableCell className="space-x-2 text-right">
                       <Button
-                        disabled={busyId === id || p.status === "Approved"}
+                        disabled={busyId === id || status === "Approved"}
                         onClick={() => setStatus(id, "Approved")}
                         className="h-8 text-xs"
                       >
@@ -145,7 +160,7 @@ export default function AdminProductsPage() {
                       </Button>
                       <Button
                         variant="secondary"
-                        disabled={busyId === id || p.status === "Rejected"}
+                        disabled={busyId === id || status === "Rejected"}
                         onClick={() => setStatus(id, "Rejected")}
                         className="h-8 text-xs text-destructive"
                       >

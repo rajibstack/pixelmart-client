@@ -17,6 +17,13 @@ import {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
+function extractProducts(payload) {
+  if (Array.isArray(payload?.products)) return payload.products;
+  if (Array.isArray(payload?.data?.products)) return payload.data.products;
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
+
 export default function SellerProductsPage() {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -40,7 +47,7 @@ export default function SellerProductsPage() {
 
         const data = await res.json();
         if (active) {
-          setProducts(Array.isArray(data?.products) ? data.products : []);
+          setProducts(extractProducts(data));
         }
       } catch (err) {
         if (active) {

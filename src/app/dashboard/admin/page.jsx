@@ -27,6 +27,13 @@ import {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
+function extractList(payload, key) {
+  if (Array.isArray(payload?.[key])) return payload[key];
+  if (Array.isArray(payload?.data?.[key])) return payload.data[key];
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
+
 function normalizeStatus(value, fallback = "Pending") {
   const raw = String(value || fallback).trim().toLowerCase();
   if (raw === "approved" || raw === "approve") return "Approved";
@@ -84,7 +91,8 @@ export default function AdminDashboardPage() {
     if (isMountedRef && !isMountedRef.current) return;
 
     if (overviewRes.ok) {
-      const data = await overviewRes.json();
+      const payload = await overviewRes.json();
+      const data = payload?.data || payload || {};
       setStats({
         gmv: data?.gmv ?? 0,
         commission: data?.commission ?? 0,
@@ -96,7 +104,7 @@ export default function AdminDashboardPage() {
 
     if (sellersRes.ok) {
       const data = await sellersRes.json();
-      const list = Array.isArray(data?.applications) ? data.applications : [];
+      const list = extractList(data, "applications");
       setSellerApps(
         list.map((item) => ({
           ...item,
@@ -107,7 +115,7 @@ export default function AdminDashboardPage() {
 
     if (productsRes.ok) {
       const data = await productsRes.json();
-      const list = Array.isArray(data?.products) ? data.products : [];
+      const list = extractList(data, "products");
       setProducts(
         list.map((item) => ({
           ...item,
@@ -118,7 +126,7 @@ export default function AdminDashboardPage() {
 
     if (usersRes.ok) {
       const data = await usersRes.json();
-      setUsers(Array.isArray(data?.users) ? data.users : []);
+      setUsers(extractList(data, "users"));
     }
   }, []);
 
@@ -222,15 +230,16 @@ export default function AdminDashboardPage() {
         ? { ...payload, status: normalizeStatus(payload.status, "Pending") }
         : payload;
 
-      const res = await fetch(
-        `${API_BASE}/api/admin/products/${encodeURIComponent(productId)}`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          credentials: "include",
-          body: JSON.stringify(normalizedPayload),
-        }
-      );
+      const endpoint = normalizedPayload?.status
+        ? `${API_BASE}/api/admin/products/${encodeURIComponent(productId)}/status`
+        : `${API_BASE}/api/admin/products/${encodeURIComponent(productId)}`;
+
+      const res = await fetch(endpoint, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(normalizedPayload),
+      });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err?.message || "Moderation failed.");
@@ -450,11 +459,11 @@ export default function AdminDashboardPage() {
                           {app.storeName}
                         </div>
                         <div className="text-xs text-muted-foreground">
-                          {app.payoutEmail}
+                          {app.payoutEmail || app.email}
                         </div>
                       </TableCell>
                       <TableCell className="text-muted-foreground">
-                        {app.primaryCategory}
+                        {app.primaryCategory || "—"}
                       </TableCell>
                       <TableCell>
                         <StatusPill status={status} />

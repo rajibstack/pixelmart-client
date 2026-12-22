@@ -15,6 +15,13 @@ import {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
+function extractList(payload, key) {
+  if (Array.isArray(payload?.[key])) return payload[key];
+  if (Array.isArray(payload?.data?.[key])) return payload.data[key];
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
+
 export default function AdminUsersPage() {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -30,7 +37,7 @@ export default function AdminUsersPage() {
       });
       if (!res.ok) throw new Error("Failed to load users.");
       const d = await res.json();
-      setUsers(Array.isArray(d?.users) ? d.users : []);
+      setUsers(extractList(d, "users"));
       setError("");
     } catch (e) {
       setError(e?.message || "Could not fetch users.");
@@ -46,7 +53,7 @@ export default function AdminUsersPage() {
   async function toggleBlock(u) {
     setError("");
     const id = String(u.id || u._id);
-    const blocked = !u.banned;
+    const blocked = !Boolean(u.banned);
     setBusyId(id);
     try {
       const res = await fetch(
@@ -105,16 +112,17 @@ export default function AdminUsersPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {users.map((u) => {
-                const id = String(u.id || u._id);
+              {users.map((u, i) => {
+                const id = String(u.id || u._id || i);
                 return (
                   <TableRow key={id}>
-                    <TableCell className="font-semibold">{u.name}</TableCell>
+                    <TableCell className="font-semibold">{u.name || "—"}</TableCell>
                     <TableCell>{u.email}</TableCell>
                     <TableCell>
-                      <Badge variant={u.banned ? "destructive" : "secondary"}>
-                        {u.banned ? "Blocked" : u.role || "buyer"}
-                      </Badge>
+                      <div className="flex items-center gap-1.5">
+                        <Badge variant="secondary">{u.role || "buyer"}</Badge>
+                        {u.banned && <Badge variant="destructive">Blocked</Badge>}
+                      </div>
                     </TableCell>
                     <TableCell className="text-right">
                       <Button

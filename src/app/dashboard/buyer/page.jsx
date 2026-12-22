@@ -8,9 +8,6 @@ import {
   Heart,
   Download,
   ArrowUpRight,
-  Store,
-  Copy,
-  Check,
   AlertCircle,
 } from "lucide-react";
 import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
@@ -27,25 +24,31 @@ import {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
-function parseAmount(order) {
-  const raw = order?.amountNumeric ?? order?.amount ?? order?.price ?? 0;
-  const num = Number(String(raw).replace(/[^0-9.-]+/g, ""));
-  return Number.isFinite(num) ? num : 0;
+function normalizePurchases(payload) {
+  if (Array.isArray(payload?.purchases)) return payload.purchases;
+  if (Array.isArray(payload?.orders)) return payload.orders;
+  if (Array.isArray(payload?.data?.purchases)) return payload.data.purchases;
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
 }
 
-export default function BuyerDashboardPage() {
-  const [orders, setOrders] = useState([]);
-  const [wishlistCount, setWishlistCount] = useState(0);
-  const [copiedKey, setCopiedKey] = useState("");
-  const [downloadingId, setDownloadingId] = useState("");
+export default function BuyerDashboardOverviewPage() {
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [stats, setStats] = useState({
+    purchasedAssets: 0,
+    activeLicenses: 0,
+    wishlistCount: 0,
+    totalSpent: 0,
+  });
+  const [recentPurchases, setRecentPurchases] = useState([]);
 
   useEffect(() => {
     let active = true;
 
-    async function loadBuyerOverview() {
+    async function loadOverview() {
       try {
-        const [ordersRes, wishlistRes] = await Promise.all([
+        const [purchasesRes, wishRes] = await Promise.all([
           fetch(`${API_BASE}/api/buyer/purchases`, {
             credentials: "include",
             cache: "no-store",
@@ -58,124 +61,74 @@ export default function BuyerDashboardPage() {
 
         if (!active) return;
 
-        if (ordersRes.ok) {
-          const data = await ordersRes.json();
-          const list = Array.isArray(data?.orders) ? data.orders : data?.items || [];
-          setOrders(list);
+        let wishCount = 0;
+        if (wishRes.ok) {
+          const wData = await wishRes.json().catch(() => ({}));
+          const wList =
+            wData?.data ?? wData?.items ?? wData?.wishlist ?? wData?.data?.items ?? [];
+          if (Array.isArray(wList)) wishCount = wList.length;
         }
 
-        if (wishlistRes.ok) {
-          const data = await wishlistRes.json();
-          const items = Array.isArray(data?.items) ? data.items : data?.wishlist || [];
-          setWishlistCount(items.length);
+        if (purchasesRes.ok) {
+          const pData = await purchasesRes.json().catch(() => ({}));
+          const rows = normalizePurchases(pData);
+          const totalSpent = rows.reduce(
+            (sum, r) => sum + Number(r?.amount ?? r?.price ?? 0),
+            0
+          );
+          setRecentPurchases(rows.slice(0, 5));
+          setStats({
+            purchasedAssets: rows.length,
+            activeLicenses: rows.filter((r) => r?.licenseKey || r?.status === "paid").length || rows.length,
+            wishlistCount: wishCount,
+            totalSpent,
+          });
+        } else {
+          setStats((prev) => ({ ...prev, wishlistCount: wishCount }));
         }
-      } catch {
-        if (active) setError("Could not load buyer account data.");
+      } catch (err) {
+        if (active) setError(err?.message || "Could not load buyer overview.");
+      } finally {
+        if (active) setLoading(false);
       }
     }
 
-    loadBuyerOverview();
+    loadOverview();
     return () => {
       active = false;
     };
   }, []);
 
-  function handleCopyKey(key) {
-    if (typeof navigator !== "undefined" && navigator.clipboard) {
-      navigator.clipboard.writeText(key).catch(() => {});
-    }
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(""), 1800);
-  }
-
-  async function handleDownload(order) {
-    setError("");
-    const rowId = String(order._id || order.id || order.orderId);
-    setDownloadingId(rowId);
-
-    try {
-      const params = new URLSearchParams();
-      if (order.productId) params.set("productId", String(order.productId));
-      const qs = params.toString();
-
-      const res = await fetch(
-        `${API_BASE}/api/buyer/downloads/${encodeURIComponent(order.orderId || rowId)}${qs ? `?${qs}` : ""}`,
-        { credentials: "include" }
-      );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        throw new Error(data?.message || "Could not authorize asset download.");
-      }
-
-      if (data?.fileUrl && /^https?:\/\//i.test(data.fileUrl)) {
-        window.open(data.fileUrl, "_blank", "noopener,noreferrer");
-        return;
-      }
-
-      const content = [
-        `Asset: ${order.productTitle || order.name || "Digital Asset"}`,
-        `Order ID: ${data?.orderId || order.orderId || rowId}`,
-        `License Key: ${data?.licenseKey || order.licenseKey || "Verified"}`,
-        `File Type: ${data?.fileType || "ZIP"}`,
-      ].join("\n");
-
-      const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${(order.productTitle || "pixelmart-asset").toLowerCase().replace(/\s+/g, "-")}-license.txt`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      setError(err?.message || "Download failed.");
-    } finally {
-      setDownloadingId("");
-    }
-  }
-
-  const totalSpent = orders.reduce((sum, item) => sum + parseAmount(item), 0);
-  const activeLicensesCount = orders.filter((o) => Boolean(o.licenseKey)).length;
-
-  const cards = [
-    { label: "Purchased Assets", value: String(orders.length), icon: ShoppingBag },
-    { label: "Active Licenses", value: String(activeLicensesCount), icon: KeyRound },
-    { label: "Saved Wishlist", value: String(wishlistCount), icon: Heart },
-    { label: "Total Spent", value: `$${totalSpent.toFixed(2)}`, icon: Download },
-  ];
-
   return (
     <DashboardPageShell
-      allowedRoles={["buyer"]}
+      allowedRoles={["buyer", "seller", "admin"]}
       loginNextPath="/dashboard/buyer"
-      backHref="/catalog"
-      backLabel="Explore Catalog"
       loadingText="Loading buyer dashboard..."
     >
       {(user) => (
         <>
-          <section className="flex flex-col justify-between gap-4 rounded-3xl border border-border bg-card p-6 shadow-xs sm:flex-row sm:items-center">
-            <div className="space-y-1">
+          <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-border bg-card p-6 shadow-xs">
+            <div>
               <Badge variant="secondary" className="font-mono text-[11px] uppercase">
-                Buyer Dashboard
+                Buyer Library
               </Badge>
-              <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+              <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
                 Welcome back,{" "}
                 <span className="bg-[image:var(--brand-gradient)] bg-clip-text text-transparent">
                   {user?.name || "Buyer"}
                 </span>
               </h1>
-              <p className="text-sm text-muted-foreground">{user?.email || ""}</p>
+              <p className="mt-1 text-sm text-muted-foreground">{user?.email || ""}</p>
             </div>
 
             <div className="flex flex-wrap gap-2">
               <Link href="/become-a-seller">
-                <Button variant="secondary" className="h-10 px-4">
-                  <Store className="h-4 w-4" />
+                <Button variant="secondary" className="h-10 px-4 text-xs">
                   Become a Seller
                 </Button>
               </Link>
               <Link href="/catalog">
-                <Button className="h-10 px-4">
+                <Button className="h-10 px-4 text-xs">
                   Explore Catalog
                   <ArrowUpRight className="h-4 w-4" />
                 </Button>
@@ -190,24 +143,52 @@ export default function BuyerDashboardPage() {
             </div>
           )}
 
-          <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {cards.map((card) => {
-              const Icon = card.icon;
-              return (
-                <div
-                  key={card.label}
-                  className="rounded-2xl border border-border bg-card p-5 shadow-xs"
-                >
-                  <div className="flex items-center justify-between pb-2">
-                    <h2 className="text-xs font-medium text-muted-foreground">{card.label}</h2>
-                    <Icon className="h-4 w-4 text-primary" />
-                  </div>
-                  <p className="text-2xl font-extrabold tracking-tight text-foreground">
-                    {card.value}
-                  </p>
-                </div>
-              );
-            })}
+          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+              <div className="flex items-center justify-between pb-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Purchased Assets
+                </span>
+                <ShoppingBag className="h-4 w-4 text-primary" />
+              </div>
+              <p className="text-2xl font-extrabold text-foreground">
+                {stats.purchasedAssets}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+              <div className="flex items-center justify-between pb-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Active Licenses
+                </span>
+                <KeyRound className="h-4 w-4 text-primary" />
+              </div>
+              <p className="text-2xl font-extrabold text-foreground">
+                {stats.activeLicenses}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+              <div className="flex items-center justify-between pb-2">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Saved Wishlist
+                </span>
+                <Heart className="h-4 w-4 text-primary" />
+              </div>
+              <p className="text-2xl font-extrabold text-foreground">
+                {stats.wishlistCount}
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+              <div className="flex items-center justify-between pb-2">
+                <span className="text-xs font-medium text-muted-foreground">Total Spent</span>
+                <Download className="h-4 w-4 text-primary" />
+              </div>
+              <p className="text-2xl font-extrabold text-foreground">
+                ${Number(stats.totalSpent || 0).toFixed(2)}
+              </p>
+            </div>
           </section>
 
           <section className="rounded-2xl border border-border bg-card p-6 shadow-xs">
@@ -220,9 +201,13 @@ export default function BuyerDashboardPage() {
               </Link>
             </div>
 
-            {orders.length === 0 ? (
+            {loading ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                Loading recent purchases...
+              </p>
+            ) : recentPurchases.length === 0 ? (
               <p className="rounded-xl border border-dashed border-border bg-muted/30 p-8 text-center text-sm text-muted-foreground">
-                No completed orders yet.
+                No purchases yet.
               </p>
             ) : (
               <Table>
@@ -235,44 +220,33 @@ export default function BuyerDashboardPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {orders.slice(0, 5).map((order, idx) => {
-                    const rowId = String(order._id || order.id || order.orderId || idx);
+                  {recentPurchases.map((row, idx) => {
+                    const id = String(row._id || row.id || row.orderId || idx);
+                    const downloadUrl =
+                      row.downloadUrl || `${API_BASE}/api/downloads/${encodeURIComponent(id)}`;
                     return (
-                      <TableRow key={rowId}>
+                      <TableRow key={id}>
                         <TableCell className="font-semibold text-foreground">
-                          {order.productTitle || order.name}
+                          {row.productTitle || row.title || "Digital Asset"}
                         </TableCell>
                         <TableCell>
-                          {order.licenseKey ? (
-                            <button
-                              type="button"
-                              onClick={() => handleCopyKey(order.licenseKey)}
-                              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-muted/60 px-2.5 py-1 font-mono text-xs"
-                            >
-                              <span>{order.licenseKey}</span>
-                              {copiedKey === order.licenseKey ? (
-                                <Check className="h-3.5 w-3.5 text-primary" />
-                              ) : (
-                                <Copy className="h-3.5 w-3.5 text-muted-foreground" />
-                              )}
-                            </button>
-                          ) : (
-                            <span className="text-xs text-muted-foreground">Pending</span>
-                          )}
+                          <span className="rounded-lg border border-border bg-muted/50 px-2.5 py-1 font-mono text-xs">
+                            {row.licenseKey || "PM-LICENSE"}
+                          </span>
                         </TableCell>
                         <TableCell className="font-semibold text-foreground">
-                          ${parseAmount(order).toFixed(2)}
+                          ${Number(row.amount ?? row.price ?? 0).toFixed(2)}
                         </TableCell>
                         <TableCell className="text-right">
-                          <Button
-                            variant="secondary"
-                            disabled={downloadingId === rowId}
-                            onClick={() => handleDownload(order)}
-                            className="h-8 px-3 text-xs"
+                          <a
+                            href={downloadUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium hover:bg-muted"
                           >
                             <Download className="h-3.5 w-3.5" />
-                            {downloadingId === rowId ? "Preparing..." : "Download"}
-                          </Button>
+                            Download
+                          </a>
                         </TableCell>
                       </TableRow>
                     );

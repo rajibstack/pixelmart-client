@@ -1,31 +1,45 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Star, MessageSquare } from "lucide-react";
+import { Star, MessageSquare, AlertCircle } from "lucide-react";
 import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
 import { Badge } from "@/components/ui/Badge";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
+function extractReviews(payload) {
+  if (Array.isArray(payload?.reviews)) return payload.reviews;
+  if (Array.isArray(payload?.data?.reviews)) return payload.data.reviews;
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
+
 export default function SellerReviewsPage() {
   const [reviews, setReviews] = useState([]);
   const [ratingFilter, setRatingFilter] = useState("all");
+  const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
     async function load() {
-      const res = await fetch(`${API_BASE}/api/reviews/seller`, {
-        credentials: "include",
-        cache: "no-store",
-      });
-      if (res.ok) {
+      try {
+        const res = await fetch(`${API_BASE}/api/reviews/seller`, {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err?.message || "Failed to load reviews.");
+        }
         const data = await res.json();
         if (active) {
-          setReviews(Array.isArray(data?.reviews) ? data.reviews : []);
+          setReviews(extractReviews(data));
         }
+      } catch (err) {
+        if (active) setError(err?.message || "Could not fetch customer reviews.");
       }
     }
-    load().catch(() => {});
+    load();
     return () => {
       active = false;
     };
@@ -70,6 +84,13 @@ export default function SellerReviewsPage() {
           <option value="1">1 Star</option>
         </select>
       </section>
+
+      {error && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       <section className="space-y-3 rounded-2xl border border-border bg-card p-6 shadow-xs">
         {filtered.length === 0 ? (
