@@ -49,6 +49,10 @@ function getItemProductId(item) {
   );
 }
 
+function getReviewId(rev) {
+  return String(rev?._id || rev?.id || "");
+}
+
 function notifyCartUpdated(count) {
   if (typeof window !== "undefined") {
     window.dispatchEvent(
@@ -295,7 +299,7 @@ function ProductDetailsContent() {
       return;
     }
 
-    if (user.role === "seller" && product.sellerId === user.id) {
+    if (String(product.sellerId || "") === String(user.id || "")) {
       setReviewError("Sellers cannot review their own products.");
       return;
     }
@@ -329,19 +333,22 @@ function ProductDetailsContent() {
         return;
       }
 
-      const nextReview = data?.review || {
-        id: editingReviewId || `rev-${Date.now()}`,
-        author: user.name || "Verified Buyer",
-        rating: Number(ratingInput),
-        comment: commentInput.trim(),
-        date: new Date().toISOString().slice(0, 10),
-        userId: user.id,
-      };
+      const nextReview = data?.review ||
+        data?.data || {
+          _id: editingReviewId || `rev-${Date.now()}`,
+          author: user.name || "Verified Buyer",
+          rating: Number(ratingInput),
+          comment: commentInput.trim(),
+          date: new Date().toISOString().slice(0, 10),
+          userId: user.id,
+        };
 
       setProduct((prev) => {
         const existing = prev.reviews || [];
         const updated = editingReviewId
-          ? existing.map((r) => (r.id === editingReviewId ? nextReview : r))
+          ? existing.map((r) =>
+              getReviewId(r) === String(editingReviewId) ? nextReview : r
+            )
           : [nextReview, ...existing];
         return { ...prev, reviews: updated };
       });
@@ -349,7 +356,7 @@ function ProductDetailsContent() {
       setCommentInput("");
       setRatingInput(5);
       setEditingReviewId("");
-      setReviewSuccess("Review saved.");
+      setReviewSuccess(editingReviewId ? "Review updated." : "Review submitted.");
     } catch {
       setReviewError("Could not submit review right now.");
     }
@@ -357,8 +364,11 @@ function ProductDetailsContent() {
 
   async function handleDeleteReview(reviewId) {
     setReviewError("");
+    const targetId = String(reviewId || "");
+    if (!targetId) return;
+
     try {
-      const res = await fetch(`${API_BASE}/api/reviews/${reviewId}`, {
+      const res = await fetch(`${API_BASE}/api/reviews/${targetId}`, {
         method: "DELETE",
         credentials: "include",
       });
@@ -368,8 +378,12 @@ function ProductDetailsContent() {
       }
       setProduct((prev) => ({
         ...prev,
-        reviews: (prev.reviews || []).filter((r) => r.id !== reviewId),
+        reviews: (prev.reviews || []).filter((r) => getReviewId(r) !== targetId),
       }));
+      if (editingReviewId === targetId) {
+        setEditingReviewId("");
+        setCommentInput("");
+      }
     } catch {
       setReviewError("Network error while deleting review.");
     }
@@ -399,8 +413,14 @@ function ProductDetailsContent() {
   }
 
   const regularPrice = Number(product.price || 0);
-  const finalPrice = Number(product.discountPrice ?? product.price ?? 0);
+  const rawDiscount = Number(product.discountPrice);
+  const hasDiscount =
+    !Number.isNaN(rawDiscount) && rawDiscount > 0 && rawDiscount < regularPrice;
+  const finalPrice = hasDiscount ? rawDiscount : regularPrice;
   const discountAmount = Math.max(0, regularPrice - finalPrice);
+  const isOwnerSeller =
+    Boolean(user?.id) && String(product.sellerId || "") === String(user.id);
+
   const gallery = [
     ...(product.thumbnail ? [product.thumbnail] : []),
     ...(product.previewImages || []),
@@ -454,13 +474,13 @@ function ProductDetailsContent() {
               </div>
             )}
 
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-xs space-y-4">
+            <div className="space-y-4 rounded-2xl border border-border bg-card p-6 shadow-xs">
               <h2 className="text-xl font-bold text-foreground">Product Overview</h2>
               <p className="text-sm leading-relaxed text-muted-foreground">
                 {product.description}
               </p>
 
-              <div className="grid gap-4 border-t border-border pt-4 sm:grid-cols-3 text-sm">
+              <div className="grid gap-4 border-t border-border pt-4 text-sm sm:grid-cols-3">
                 <div className="flex items-center gap-2.5">
                   <FileArchive className="h-4 w-4 text-primary" />
                   <span>
@@ -469,7 +489,12 @@ function ProductDetailsContent() {
                 </div>
                 <div className="flex items-center gap-2.5">
                   <Calendar className="h-4 w-4 text-primary" />
-                  <span>Updated {product.updatedAt || "Recent"}</span>
+                  <span>
+                    Updated{" "}
+                    {product.updatedAt
+                      ? new Date(product.updatedAt).toLocaleDateString()
+                      : "Recent"}
+                  </span>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <ShieldCheck className="h-4 w-4 text-primary" />
@@ -599,18 +624,26 @@ function ProductDetailsContent() {
             ) : (
               <div className="space-y-3">
                 {(product.reviews || []).map((rev) => {
-                  const isOwner = user && rev.userId && rev.userId === user.id;
+                  const revId = getReviewId(rev);
+                  const isOwner =
+                    user && rev.userId && String(rev.userId) === String(user.id);
                   return (
                     <div
-                      key={rev.id}
-                      className="rounded-xl border border-border bg-muted/30 p-4 space-y-2"
+                      key={revId}
+                      className="space-y-2 rounded-xl border border-border bg-muted/30 p-4"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div>
                           <p className="text-sm font-semibold text-foreground">
-                            {rev.author}
+                            {rev.author || rev.reviewerName || "Verified Buyer"}
                           </p>
-                          <p className="text-xs text-muted-foreground">{rev.date}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {rev.date
+                              ? rev.date
+                              : rev.createdAt
+                                ? new Date(rev.createdAt).toLocaleDateString()
+                                : ""}
+                          </p>
                         </div>
                         <span className="inline-flex items-center gap-1 text-xs font-semibold">
                           <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
@@ -623,9 +656,9 @@ function ProductDetailsContent() {
                           <button
                             type="button"
                             onClick={() => {
-                              setEditingReviewId(rev.id);
-                              setRatingInput(rev.rating);
-                              setCommentInput(rev.comment);
+                              setEditingReviewId(revId);
+                              setRatingInput(rev.rating || 5);
+                              setCommentInput(rev.comment || "");
                             }}
                             className="inline-flex cursor-pointer items-center gap-1 text-xs text-primary hover:underline"
                           >
@@ -634,7 +667,7 @@ function ProductDetailsContent() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDeleteReview(rev.id)}
+                            onClick={() => handleDeleteReview(revId)}
                             className="inline-flex cursor-pointer items-center gap-1 text-xs text-destructive hover:underline"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -657,6 +690,12 @@ function ProductDetailsContent() {
               {editingReviewId ? "Update Your Review" : "Write a Buyer Review"}
             </h3>
 
+            {isOwnerSeller && (
+              <p className="rounded-xl border border-border bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
+                Sellers cannot review their own products.
+              </p>
+            )}
+
             {reviewError && (
               <div className="flex items-start gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -677,6 +716,7 @@ function ProductDetailsContent() {
               </label>
               <select
                 id="rev-rating"
+                disabled={isOwnerSeller}
                 value={ratingInput}
                 onChange={(e) => setRatingInput(Number(e.target.value))}
                 className="h-10 w-full rounded-[var(--radius)] border border-border bg-background px-3 text-sm text-foreground"
@@ -696,6 +736,7 @@ function ProductDetailsContent() {
               <textarea
                 id="rev-comment"
                 rows={4}
+                disabled={isOwnerSeller}
                 value={commentInput}
                 onChange={(e) => setCommentInput(e.target.value)}
                 placeholder="Share how this asset helped your project..."
@@ -704,7 +745,7 @@ function ProductDetailsContent() {
             </div>
 
             <div className="flex gap-2">
-              <Button type="submit" className="h-10 flex-1">
+              <Button type="submit" disabled={isOwnerSeller} className="h-10 flex-1">
                 {editingReviewId ? "Update Review" : "Submit Review"}
               </Button>
               {editingReviewId && (

@@ -30,6 +30,13 @@ const categories = [
   "E-Books",
 ];
 
+function normalizeStatus(status) {
+  const value = String(status || "").toLowerCase();
+  if (value === "approved") return "Approved";
+  if (value === "rejected") return "Rejected";
+  return "Pending";
+}
+
 export default function BecomeASellerPage() {
   const router = useRouter();
   const [user, setUser] = useState(null);
@@ -65,16 +72,18 @@ export default function BecomeASellerPage() {
 
         const res = await fetch(`${API_BASE}/api/seller-applications/me`, {
           credentials: "include",
+          cache: "no-store",
         });
         if (res.ok && active) {
           const data = await res.json();
-          if (data?.application) {
-            setApplication(data.application);
-            setStoreName(data.application.storeName || "");
-            setStoreDescription(data.application.storeDescription || "");
-            setPrimaryCategory(data.application.primaryCategory || "UI Kits");
-            setPortfolioUrl(data.application.portfolioUrl || "");
-            setPayoutEmail(data.application.payoutEmail || currentUser.email || "");
+          const appData = data?.application || data?.data || null;
+          if (appData) {
+            setApplication(appData);
+            setStoreName(appData.storeName || "");
+            setStoreDescription(appData.storeDescription || "");
+            setPrimaryCategory(appData.primaryCategory || "UI Kits");
+            setPortfolioUrl(appData.portfolioUrl || "");
+            setPayoutEmail(appData.payoutEmail || currentUser.email || "");
           }
         }
       } catch {
@@ -120,14 +129,15 @@ export default function BecomeASellerPage() {
         return;
       }
 
-      const savedApp = data?.application || {
-        storeName: storeName.trim(),
-        storeDescription: storeDescription.trim(),
-        primaryCategory,
-        portfolioUrl: portfolioUrl.trim(),
-        payoutEmail: payoutEmail.trim(),
-        status: "Pending",
-      };
+      const savedApp = data?.application ||
+        data?.data || {
+          storeName: storeName.trim(),
+          storeDescription: storeDescription.trim(),
+          primaryCategory,
+          portfolioUrl: portfolioUrl.trim(),
+          payoutEmail: payoutEmail.trim(),
+          status: "Pending",
+        };
 
       setApplication(savedApp);
       setSuccess("Seller application submitted. Admin review is now Pending.");
@@ -139,7 +149,8 @@ export default function BecomeASellerPage() {
   }
 
   function renderStatusBadge(status) {
-    if (status === "Approved") {
+    const normalized = normalizeStatus(status);
+    if (normalized === "Approved") {
       return (
         <Badge className="gap-1.5">
           <CheckCircle2 className="h-3.5 w-3.5" />
@@ -147,7 +158,7 @@ export default function BecomeASellerPage() {
         </Badge>
       );
     }
-    if (status === "Rejected") {
+    if (normalized === "Rejected") {
       return (
         <Badge variant="destructive" className="gap-1.5">
           <XCircle className="h-3.5 w-3.5" />
@@ -171,7 +182,10 @@ export default function BecomeASellerPage() {
     );
   }
 
-  const isSeller = user?.role === "seller" || application?.status === "Approved";
+  const normalizedStatus = application?.status
+    ? normalizeStatus(application.status)
+    : null;
+  const isSeller = user?.role === "seller" || normalizedStatus === "Approved";
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
@@ -197,7 +211,7 @@ export default function BecomeASellerPage() {
               </p>
             </div>
 
-            {application?.status && renderStatusBadge(application.status)}
+            {normalizedStatus && renderStatusBadge(normalizedStatus)}
           </div>
 
           {isSeller && (
@@ -215,7 +229,7 @@ export default function BecomeASellerPage() {
             </div>
           )}
 
-          {application?.status === "Rejected" && application?.rejectionReason && (
+          {normalizedStatus === "Rejected" && application?.rejectionReason && (
             <div className="mt-6 rounded-2xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">
               <p className="font-semibold">Application Rejection Reason</p>
               <p className="mt-1">{application.rejectionReason}</p>
@@ -345,10 +359,10 @@ export default function BecomeASellerPage() {
               </p>
               <Button
                 type="submit"
-                disabled={submitting || application?.status === "Pending"}
+                disabled={submitting || normalizedStatus === "Pending"}
                 className="h-11 px-6"
               >
-                {application?.status === "Pending"
+                {normalizedStatus === "Pending"
                   ? "Application Pending Review"
                   : submitting
                     ? "Submitting..."

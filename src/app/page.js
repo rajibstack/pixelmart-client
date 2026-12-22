@@ -1,5 +1,4 @@
-"use client";
-
+"use client"
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -55,6 +54,7 @@ export default function Home() {
   const router = useRouter();
   const [featured, setFeatured] = useState([]);
   const [trending, setTrending] = useState([]);
+  const [publicCreators, setPublicCreators] = useState([]);
   const [reviews, setReviews] = useState([]);
   const [loading, setLoading] = useState(true);
   const [wishlistIds, setWishlistIds] = useState([]);
@@ -72,7 +72,7 @@ export default function Home() {
     let active = true;
     async function loadHomeData() {
       try {
-        const [featuredRes, trendingRes, reviewsRes] = await Promise.all([
+        const [featuredRes, trendingRes, creatorsRes, reviewsRes] = await Promise.all([
           fetch(`${API_BASE}/api/products?status=approved&limit=6`, {
             cache: "no-store",
           }),
@@ -80,6 +80,9 @@ export default function Home() {
             `${API_BASE}/api/products?status=approved&sort=best-selling&limit=6`,
             { cache: "no-store" }
           ),
+          fetch(`${API_BASE}/api/creators?limit=4`, {
+            cache: "no-store",
+          }).catch(() => null),
           fetch(`${API_BASE}/api/reviews?limit=4`, { cache: "no-store" }).catch(
             () => null
           ),
@@ -87,6 +90,7 @@ export default function Home() {
 
         const featuredJson = featuredRes?.ok ? await featuredRes.json() : [];
         const trendingJson = trendingRes?.ok ? await trendingRes.json() : [];
+        const creatorsJson = creatorsRes?.ok ? await creatorsRes.json() : [];
         const reviewsJson = reviewsRes?.ok ? await reviewsRes.json() : [];
 
         if (!active) return;
@@ -98,11 +102,13 @@ export default function Home() {
 
         setFeatured(featuredList);
         setTrending(trendingList.length > 0 ? trendingList : featuredList);
+        setPublicCreators(extractArray(creatorsJson, "creators"));
         setReviews(extractArray(reviewsJson, "reviews"));
       } catch {
         if (active) {
           setFeatured([]);
           setTrending([]);
+          setPublicCreators([]);
           setReviews([]);
         }
       } finally {
@@ -127,17 +133,43 @@ export default function Home() {
   const creators = useMemo(() => {
     const map = new Map();
     [...featured, ...trending].forEach((item) => {
+      const sellerId = String(
+        item?.sellerId || item?.seller?._id || item?.seller?.id || ""
+      );
       const name = item?.sellerName || item?.seller?.name || "Verified Creator";
-      const image = item?.sellerImage || item?.seller?.image || "";
-      const prev = map.get(name);
+      const image =
+        item?.sellerImage || item?.seller?.image || item?.seller?.avatar || "";
+      const key = sellerId || name;
+      const prev = map.get(key);
       if (prev) {
         prev.count += 1;
+        if (image) prev.image = image;
       } else {
-        map.set(name, { name, image, count: 1 });
+        map.set(key, { sellerId, name, image, count: 1 });
       }
     });
+
+    for (const apiCreator of publicCreators) {
+      const sellerId = String(apiCreator?.sellerId || "");
+      const name = apiCreator?.name || "Verified Creator";
+      const key = sellerId || name;
+      const existing = map.get(key);
+      if (existing) {
+        existing.name = name;
+        existing.image = apiCreator?.image || existing.image || "";
+        existing.count = Number(apiCreator?.count || existing.count || 0);
+      } else {
+        map.set(key, {
+          sellerId,
+          name,
+          image: apiCreator?.image || "",
+          count: Number(apiCreator?.count || 0),
+        });
+      }
+    }
+
     return Array.from(map.values()).slice(0, 4);
-  }, [featured, trending]);
+  }, [featured, trending, publicCreators]);
 
   function notify(msg) {
     setToastMessage(msg);
