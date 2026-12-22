@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Upload,
@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/Badge";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
-const categories = [
+const fallbackCategories = [
   "UI Kits",
   "Templates",
   "Source Code",
@@ -33,8 +33,9 @@ const maxFileSizeMb = 250;
 export default function AddProductPage() {
   const router = useRouter();
 
+  const [categories, setCategories] = useState(fallbackCategories);
   const [title, setTitle] = useState("");
-  const [category, setCategory] = useState("UI Kits");
+  const [category, setCategory] = useState(fallbackCategories[0]);
   const [shortDescription, setShortDescription] = useState("");
   const [description, setDescription] = useState("");
   const [thumbnail, setThumbnail] = useState("");
@@ -50,6 +51,37 @@ export default function AddProductPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function loadCategories() {
+      try {
+        const res = await fetch(`${API_BASE}/api/categories?active=true`, {
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
+        const raw = data?.categories ?? data?.data?.categories ?? data?.data ?? [];
+        if (!Array.isArray(raw) || raw.length === 0) return;
+
+        const activeNames = raw
+          .filter((c) => c?.isActive !== false && c?.status !== "inactive")
+          .map((c) => (typeof c === "string" ? c : c?.name || c?.title))
+          .filter(Boolean);
+
+        if (active && activeNames.length > 0) {
+          setCategories(activeNames);
+          setCategory((prev) => (activeNames.includes(prev) ? prev : activeNames[0]));
+        }
+      } catch {
+        // Keep fallback categories on network error
+      }
+    }
+    loadCategories();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function handleThumbnailUpload(e) {
     const file = e.target.files?.[0];
@@ -115,14 +147,29 @@ export default function AddProductPage() {
     const numericDiscount = discountPrice ? Number(discountPrice) : null;
     const numericSize = Number(fileSizeMb);
 
+    const previewImages = previewUrls
+      .split(",")
+      .map((u) => u.trim())
+      .filter(Boolean);
+
+    const parsedTags = tags
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
+
     if (
       !title.trim() ||
+      !category.trim() ||
       !shortDescription.trim() ||
       !description.trim() ||
       !thumbnail.trim() ||
-      !fileStorageKey.trim()
+      previewImages.length === 0 ||
+      !fileStorageKey.trim() ||
+      parsedTags.length === 0
     ) {
-      setError("Complete all required product and private asset fields.");
+      setError(
+        "Complete all required fields including at least one preview image URL, private storage key, and tag."
+      );
       return;
     }
 
@@ -145,16 +192,6 @@ export default function AddProductPage() {
       setError("Discount price must be lower than regular price.");
       return;
     }
-
-    const previewImages = previewUrls
-      .split(",")
-      .map((u) => u.trim())
-      .filter(Boolean);
-
-    const parsedTags = tags
-      .split(",")
-      .map((t) => t.trim())
-      .filter(Boolean);
 
     setSubmitting(true);
     try {
@@ -334,10 +371,11 @@ export default function AddProductPage() {
 
             <div className="space-y-1.5">
               <label htmlFor="prod-previews" className="text-sm font-medium text-foreground">
-                Preview Image URLs (Comma-separated)
+                Preview Image URLs (Comma-separated, required)
               </label>
               <Input
                 id="prod-previews"
+                required
                 value={previewUrls}
                 onChange={(e) => setPreviewUrls(e.target.value)}
                 placeholder="https://.../preview-1.png, https://.../preview-2.png"
@@ -456,10 +494,11 @@ export default function AddProductPage() {
 
               <div className="space-y-1.5">
                 <label htmlFor="prod-tags" className="text-sm font-medium text-foreground">
-                  Tags (Comma-separated)
+                  Tags (Comma-separated, required)
                 </label>
                 <Input
                   id="prod-tags"
+                  required
                   value={tags}
                   onChange={(e) => setTags(e.target.value)}
                   placeholder="figma, saas, ui kit"

@@ -28,6 +28,7 @@ export default function AdminReviewsPage() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   async function loadReviews() {
     setLoading(true);
@@ -53,7 +54,13 @@ export default function AdminReviewsPage() {
 
   async function removeReview(id) {
     setError("");
-    const reason = window.prompt("Moderation reason:") || "Rule violation";
+    setNotice("");
+    const input = window.prompt("Enter a moderation reason (required):");
+    if (!input || !input.trim()) {
+      setError("A moderation reason is required to remove a review.");
+      return;
+    }
+
     const key = String(id);
     setBusyId(key);
     try {
@@ -63,13 +70,12 @@ export default function AdminReviewsPage() {
           method: "DELETE",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ reason }),
+          body: JSON.stringify({ reason: input.trim() }),
         }
       );
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error(d?.message || "Failed to remove review.");
-      }
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d?.message || "Failed to remove review.");
+      setNotice("Review removed.");
       await loadReviews();
     } catch (e) {
       setError(e?.message || "Delete failed.");
@@ -97,6 +103,11 @@ export default function AdminReviewsPage() {
             {error}
           </p>
         )}
+        {notice && (
+          <p className="mb-4 rounded-xl border border-primary/30 bg-accent px-4 py-3 text-sm text-foreground">
+            {notice}
+          </p>
+        )}
 
         {loading ? (
           <p className="py-8 text-center text-sm text-muted-foreground">Loading reviews...</p>
@@ -106,24 +117,27 @@ export default function AdminReviewsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Product</TableHead>
                 <TableHead>Reviewer</TableHead>
+                <TableHead>Product</TableHead>
                 <TableHead>Rating</TableHead>
                 <TableHead>Comment</TableHead>
+                <TableHead>Date</TableHead>
                 <TableHead className="text-right">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {reviews.map((r, i) => {
                 const id = String(r._id || r.id || i);
+                const dateStr = r.createdAt ? new Date(r.createdAt).toLocaleDateString() : "-";
                 return (
                   <TableRow key={id}>
+                    <TableCell>{r.reviewerName || r.author || "Buyer"}</TableCell>
                     <TableCell className="font-semibold">
                       {r.productTitle || r.productId || "—"}
                     </TableCell>
-                    <TableCell>{r.reviewerName || r.author || "Buyer"}</TableCell>
                     <TableCell>{Number(r.rating || 0)}★</TableCell>
                     <TableCell className="max-w-xs truncate">{r.comment}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{dateStr}</TableCell>
                     <TableCell className="text-right">
                       <Button
                         variant="secondary"

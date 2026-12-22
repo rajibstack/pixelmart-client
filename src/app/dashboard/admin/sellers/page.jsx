@@ -31,6 +31,7 @@ function normalizeStatus(status) {
 
 export default function AdminSellersPage() {
   const [apps, setApps] = useState([]);
+  const [reasons, setReasons] = useState({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const [notice, setNotice] = useState("");
@@ -62,6 +63,13 @@ export default function AdminSellersPage() {
     setError("");
     setNotice("");
     const key = String(id);
+    const rejectionReason = (reasons[key] || "").trim();
+
+    if (status === "Rejected" && !rejectionReason) {
+      setError("Enter a rejection reason before rejecting a seller application.");
+      return;
+    }
+
     setBusyId(key);
     try {
       const res = await fetch(
@@ -70,14 +78,19 @@ export default function AdminSellersPage() {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           credentials: "include",
-          body: JSON.stringify({ status }),
+          body: JSON.stringify({
+            status,
+            rejectionReason: status === "Rejected" ? rejectionReason : "",
+          }),
         }
       );
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error(d?.message || "Failed to update application.");
-      }
-      setNotice(`Application marked as ${status}.`);
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d?.message || "Failed to update application.");
+      setNotice(
+        status === "Approved"
+          ? "Application approved and user role updated to Seller."
+          : "Application rejected."
+      );
       await loadApps();
     } catch (e) {
       setError(e?.message || "Action failed.");
@@ -97,6 +110,9 @@ export default function AdminSellersPage() {
           Onboarding
         </Badge>
         <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">Seller Applications</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Approving an application promotes the applicant to Seller and unlocks Seller Dashboard access.
+        </p>
       </section>
 
       <section className="rounded-2xl border border-border bg-card p-6 shadow-xs">
@@ -123,9 +139,10 @@ export default function AdminSellersPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Store</TableHead>
-                <TableHead>Applicant</TableHead>
+                <TableHead>Store & Bio</TableHead>
+                <TableHead>Category</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Rejection Reason</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -135,8 +152,16 @@ export default function AdminSellersPage() {
                 const status = normalizeStatus(a.status ?? a.applicationStatus);
                 return (
                   <TableRow key={id}>
-                    <TableCell className="font-semibold">{a.storeName || "—"}</TableCell>
-                    <TableCell>{a.email || a.payoutEmail || a.userId || "—"}</TableCell>
+                    <TableCell>
+                      <div className="font-semibold">{a.storeName || "—"}</div>
+                      <div className="text-xs text-muted-foreground">
+                        {a.email || a.payoutEmail || a.userId || "—"}
+                      </div>
+                      {a.bio && (
+                        <p className="mt-1 max-w-xs text-xs text-muted-foreground">{a.bio}</p>
+                      )}
+                    </TableCell>
+                    <TableCell>{a.primaryCategory || "—"}</TableCell>
                     <TableCell>
                       <Badge
                         variant={
@@ -149,6 +174,17 @@ export default function AdminSellersPage() {
                       >
                         {status}
                       </Badge>
+                    </TableCell>
+                    <TableCell className="w-56">
+                      <input
+                        type="text"
+                        value={reasons[id] ?? a.rejectionReason ?? ""}
+                        onChange={(e) =>
+                          setReasons((prev) => ({ ...prev, [id]: e.target.value }))
+                        }
+                        placeholder="Required if rejecting..."
+                        className="h-8 w-full rounded-lg border border-border bg-background px-2.5 text-xs"
+                      />
                     </TableCell>
                     <TableCell className="space-x-2 text-right">
                       <Button

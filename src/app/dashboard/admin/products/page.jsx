@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Archive, Eye, Trash2, X } from "lucide-react";
 import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -26,6 +27,7 @@ function normalizeStatus(status) {
   const raw = String(status || "Pending").trim().toLowerCase();
   if (raw === "approved") return "Approved";
   if (raw === "rejected") return "Rejected";
+  if (raw === "archived") return "Archived";
   return "Pending";
 }
 
@@ -35,6 +37,7 @@ export default function AdminProductsPage() {
   const [busyId, setBusyId] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [viewItem, setViewItem] = useState(null);
 
   async function loadProducts() {
     setLoading(true);
@@ -61,10 +64,16 @@ export default function AdminProductsPage() {
   async function setStatus(id, status) {
     setError("");
     setNotice("");
-    const rejectionReason =
-      status === "Rejected"
-        ? window.prompt("Rejection reason:") || "Quality standards not met"
-        : undefined;
+    let rejectionReason = "";
+
+    if (status === "Rejected") {
+      const input = window.prompt("Enter a rejection reason (required):");
+      if (!input || !input.trim()) {
+        setError("A rejection reason is required to reject a product.");
+        return;
+      }
+      rejectionReason = input.trim();
+    }
 
     setBusyId(String(id));
     try {
@@ -77,14 +86,32 @@ export default function AdminProductsPage() {
           body: JSON.stringify({ status, rejectionReason }),
         }
       );
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error(d?.message || "Failed to update status.");
-      }
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d?.message || "Failed to update status.");
       setNotice(`Product marked as ${status}.`);
       await loadProducts();
     } catch (e) {
       setError(e?.message || "Action failed.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
+  async function handleDelete(id) {
+    setError("");
+    setNotice("");
+    setBusyId(String(id));
+    try {
+      const res = await fetch(
+        `${API_BASE}/api/admin/products/${encodeURIComponent(id)}`,
+        { method: "DELETE", credentials: "include" }
+      );
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d?.message || "Failed to delete product.");
+      setNotice("Product deleted.");
+      await loadProducts();
+    } catch (e) {
+      setError(e?.message || "Delete failed.");
     } finally {
       setBusyId("");
     }
@@ -124,8 +151,11 @@ export default function AdminProductsPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Product</TableHead>
+                <TableHead>Seller</TableHead>
                 <TableHead>Category</TableHead>
+                <TableHead>Price</TableHead>
                 <TableHead>Status</TableHead>
+                <TableHead>Submitted</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -133,10 +163,17 @@ export default function AdminProductsPage() {
               {products.map((p, i) => {
                 const id = String(p._id || p.id || i);
                 const status = normalizeStatus(p.status ?? p.moderationStatus);
+                const submitted = p.createdAt
+                  ? new Date(p.createdAt).toLocaleDateString()
+                  : "-";
                 return (
                   <TableRow key={id}>
                     <TableCell className="font-semibold">{p.title}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {p.sellerName || p.sellerEmail || p.sellerId || "—"}
+                    </TableCell>
                     <TableCell>{p.category || "—"}</TableCell>
+                    <TableCell>${Number(p.discountPrice ?? p.price ?? 0).toFixed(2)}</TableCell>
                     <TableCell>
                       <Badge
                         variant={
@@ -150,7 +187,15 @@ export default function AdminProductsPage() {
                         {status}
                       </Badge>
                     </TableCell>
-                    <TableCell className="space-x-2 text-right">
+                    <TableCell className="text-xs text-muted-foreground">{submitted}</TableCell>
+                    <TableCell className="space-x-1.5 text-right">
+                      <Button
+                        variant="secondary"
+                        onClick={() => setViewItem(p)}
+                        className="h-8 px-2 text-xs"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                      </Button>
                       <Button
                         disabled={busyId === id || status === "Approved"}
                         onClick={() => setStatus(id, "Approved")}
@@ -166,6 +211,23 @@ export default function AdminProductsPage() {
                       >
                         Reject
                       </Button>
+                      <Button
+                        variant="secondary"
+                        disabled={busyId === id || status === "Archived"}
+                        onClick={() => setStatus(id, "Archived")}
+                        className="h-8 px-2 text-xs"
+                        title="Archive"
+                      >
+                        <Archive className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        disabled={busyId === id}
+                        onClick={() => handleDelete(id)}
+                        className="h-8 px-2 text-xs"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
                     </TableCell>
                   </TableRow>
                 );
@@ -174,6 +236,34 @@ export default function AdminProductsPage() {
           </Table>
         )}
       </section>
+
+      {viewItem && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-lg">
+            <div className="flex items-start justify-between">
+              <div>
+                <h2 className="text-lg font-bold">{viewItem.title}</h2>
+                <p className="text-xs text-muted-foreground">{viewItem.category}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewItem(null)}
+                className="rounded-lg p-1 hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="mt-3 text-sm text-muted-foreground">
+              {viewItem.description || viewItem.shortDescription || "No description."}
+            </p>
+            {(viewItem.rejectionReason || viewItem.adminNote) && (
+              <p className="mt-3 text-xs text-destructive">
+                Rejection reason: {viewItem.rejectionReason || viewItem.adminNote}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </DashboardPageShell>
   );
 }

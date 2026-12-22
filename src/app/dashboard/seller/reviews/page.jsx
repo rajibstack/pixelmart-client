@@ -16,6 +16,7 @@ function extractReviews(payload) {
 
 export default function SellerReviewsPage() {
   const [reviews, setReviews] = useState([]);
+  const [productFilter, setProductFilter] = useState("all");
   const [ratingFilter, setRatingFilter] = useState("all");
   const [error, setError] = useState("");
 
@@ -45,11 +46,24 @@ export default function SellerReviewsPage() {
     };
   }, []);
 
+  const productOptions = useMemo(() => {
+    const map = new Map();
+    for (const r of reviews) {
+      const pid = String(r.productId || r.productTitle || "");
+      if (pid) map.set(pid, r.productTitle || pid);
+    }
+    return Array.from(map.entries());
+  }, [reviews]);
+
   const filtered = useMemo(() => {
-    if (ratingFilter === "all") return reviews;
-    const target = Number(ratingFilter);
-    return reviews.filter((r) => Number(r.rating) === target);
-  }, [reviews, ratingFilter]);
+    return reviews.filter((r) => {
+      const pid = String(r.productId || r.productTitle || "");
+      const matchProduct = productFilter === "all" || pid === productFilter;
+      const matchRating =
+        ratingFilter === "all" || Number(r.rating) === Number(ratingFilter);
+      return matchProduct && matchRating;
+    });
+  }, [reviews, productFilter, ratingFilter]);
 
   return (
     <DashboardPageShell
@@ -71,18 +85,34 @@ export default function SellerReviewsPage() {
             Read-only buyer reviews for your published products.
           </p>
         </div>
-        <select
-          value={ratingFilter}
-          onChange={(e) => setRatingFilter(e.target.value)}
-          className="rounded-xl border border-border bg-background px-3.5 py-2 text-sm"
-        >
-          <option value="all">All Ratings</option>
-          <option value="5">5 Stars</option>
-          <option value="4">4 Stars</option>
-          <option value="3">3 Stars</option>
-          <option value="2">2 Stars</option>
-          <option value="1">1 Star</option>
-        </select>
+
+        <div className="flex flex-wrap gap-2">
+          <select
+            value={productFilter}
+            onChange={(e) => setProductFilter(e.target.value)}
+            className="rounded-xl border border-border bg-background px-3.5 py-2 text-sm"
+          >
+            <option value="all">All Products</option>
+            {productOptions.map(([pid, title]) => (
+              <option key={pid} value={pid}>
+                {title}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={ratingFilter}
+            onChange={(e) => setRatingFilter(e.target.value)}
+            className="rounded-xl border border-border bg-background px-3.5 py-2 text-sm"
+          >
+            <option value="all">All Ratings</option>
+            <option value="5">5 Stars</option>
+            <option value="4">4 Stars</option>
+            <option value="3">3 Stars</option>
+            <option value="2">2 Stars</option>
+            <option value="1">1 Star</option>
+          </select>
+        </div>
       </section>
 
       {error && (

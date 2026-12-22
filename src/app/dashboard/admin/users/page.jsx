@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Eye, X } from "lucide-react";
 import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -27,6 +28,8 @@ export default function AdminUsersPage() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [selectedUser, setSelectedUser] = useState(null);
 
   async function loadUsers() {
     setLoading(true);
@@ -50,10 +53,63 @@ export default function AdminUsersPage() {
     loadUsers().catch(() => {});
   }, []);
 
+  const activeAdminCount = useMemo(
+    () =>
+      users.filter(
+        (u) => String(u.role || "").toLowerCase() === "admin" && !Boolean(u.banned)
+      ).length,
+    [users]
+  );
+
+  async function handleRoleChange(u, nextRole) {
+    setError("");
+    setNotice("");
+    const id = String(u.id || u._id);
+    const isLastActiveAdmin =
+      String(u.role || "").toLowerCase() === "admin" &&
+      !Boolean(u.banned) &&
+      activeAdminCount <= 1 &&
+      nextRole !== "admin";
+
+    if (isLastActiveAdmin) {
+      setError("Cannot demote the only active Admin account.");
+      return;
+    }
+
+    setBusyId(id);
+    try {
+      const res = await fetch(`${API_BASE}/api/admin/users/${encodeURIComponent(id)}/role`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ role: nextRole }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d?.message || "Failed to update role.");
+      setNotice(`Role updated to ${nextRole}.`);
+      await loadUsers();
+    } catch (e) {
+      setError(e?.message || "Role update failed.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
   async function toggleBlock(u) {
     setError("");
+    setNotice("");
     const id = String(u.id || u._id);
     const blocked = !Boolean(u.banned);
+
+    if (
+      blocked &&
+      String(u.role || "").toLowerCase() === "admin" &&
+      activeAdminCount <= 1
+    ) {
+      setError("Cannot block the only active Admin account.");
+      return;
+    }
+
     setBusyId(id);
     try {
       const res = await fetch(
@@ -65,10 +121,9 @@ export default function AdminUsersPage() {
           body: JSON.stringify({ banned: blocked }),
         }
       );
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        throw new Error(d?.message || "Failed to update user status.");
-      }
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d?.message || "Failed to update user status.");
+      setNotice(blocked ? "User blocked across all platform actions." : "User unblocked.");
       await loadUsers();
     } catch (e) {
       setError(e?.message || "Action failed.");
@@ -88,12 +143,20 @@ export default function AdminUsersPage() {
           RBAC
         </Badge>
         <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">User Management</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Blocked users lose access to purchasing, selling, uploads, and protected dashboards.
+        </p>
       </section>
 
       <section className="rounded-2xl border border-border bg-card p-6 shadow-xs">
         {error && (
           <p className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
             {error}
+          </p>
+        )}
+        {notice && (
+          <p className="mb-4 rounded-xl border border-primary/30 bg-accent px-4 py-3 text-sm text-foreground">
+            {notice}
           </p>
         )}
 
@@ -108,26 +171,53 @@ export default function AdminUsersPage() {
                 <TableHead>Name</TableHead>
                 <TableHead>Email</TableHead>
                 <TableHead>Role</TableHead>
-                <TableHead className="text-right">Action</TableHead>
+                <TableHead>Account Status</TableHead>
+                <TableHead>Registered</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {users.map((u, i) => {
                 const id = String(u.id || u._id || i);
+                const role = String(u.role || "buyer").toLowerCase();
+                const isLastAdmin = role === "admin" && !u.banned && activeAdminCount <= 1;
+                const regDate = u.createdAt || u.registeredAt
+                  ? new Date(u.createdAt || u.registeredAt).toLocaleDateString()
+                  : "-";
+
                 return (
                   <TableRow key={id}>
                     <TableCell className="font-semibold">{u.name || "—"}</TableCell>
                     <TableCell>{u.email}</TableCell>
                     <TableCell>
-                      <div className="flex items-center gap-1.5">
-                        <Badge variant="secondary">{u.role || "buyer"}</Badge>
-                        {u.banned && <Badge variant="destructive">Blocked</Badge>}
-                      </div>
+                      <select
+                        disabled={busyId === id}
+                        value={role}
+                        onChange={(e) => handleRoleChange(u, e.target.value)}
+                        className="h-8 rounded-lg border border-border bg-background px-2 text-xs"
+                      >
+                        <option value="buyer">buyer</option>
+                        <option value="seller">seller</option>
+                        <option value="admin">admin</option>
+                      </select>
                     </TableCell>
-                    <TableCell className="text-right">
+                    <TableCell>
+                      <Badge variant={u.banned ? "destructive" : "default"}>
+                        {u.banned ? "Blocked" : "Active"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{regDate}</TableCell>
+                    <TableCell className="space-x-1.5 text-right">
                       <Button
                         variant="secondary"
-                        disabled={busyId === id}
+                        onClick={() => setSelectedUser(u)}
+                        className="h-8 px-2.5 text-xs"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        disabled={busyId === id || (!u.banned && isLastAdmin)}
                         onClick={() => toggleBlock(u)}
                         className="h-8 text-xs"
                       >
@@ -141,6 +231,32 @@ export default function AdminUsersPage() {
           </Table>
         )}
       </section>
+
+      {selectedUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-lg">
+            <div className="flex items-start justify-between">
+              <div>
+                <h2 className="text-lg font-bold">{selectedUser.name || "User"}</h2>
+                <p className="text-xs text-muted-foreground">{selectedUser.email}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedUser(null)}
+                className="rounded-lg p-1 hover:bg-muted"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mt-4 space-y-1.5 text-xs font-mono">
+              <p>ID: {String(selectedUser.id || selectedUser._id)}</p>
+              <p>Role: {selectedUser.role || "buyer"}</p>
+              <p>Status: {selectedUser.banned ? "Blocked" : "Active"}</p>
+              <p>Phone: {selectedUser.phone || "—"}</p>
+            </div>
+          </div>
+        </div>
+      )}
     </DashboardPageShell>
   );
 }

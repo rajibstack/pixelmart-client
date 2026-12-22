@@ -1,29 +1,31 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  DollarSign,
   Package,
-  Plus,
+  CheckCircle2,
+  Clock,
+  XCircle,
   ShoppingBag,
+  Wallet,
   Star,
+  Plus,
   ArrowUpRight,
   AlertCircle,
 } from "lucide-react";
 import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/Table";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+
+function extractProducts(payload) {
+  if (Array.isArray(payload?.products)) return payload.products;
+  if (Array.isArray(payload?.data?.products)) return payload.data.products;
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
 
 function extractSales(payload) {
   if (Array.isArray(payload?.sales)) return payload.sales;
@@ -33,52 +35,53 @@ function extractSales(payload) {
 }
 
 export default function SellerDashboardOverviewPage() {
+  const [products, setProducts] = useState([]);
+  const [sales, setSales] = useState([]);
+  const [dashboardPayload, setDashboardPayload] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [stats, setStats] = useState({
-    totalProducts: 0,
-    approvedProducts: 0,
-    totalSales: 0,
-    estimatedEarnings: 0,
-    averageRating: 0,
-  });
-  const [recentSales, setRecentSales] = useState([]);
 
   useEffect(() => {
     let active = true;
 
     async function loadOverview() {
       try {
-        const [dashboardRes, salesRes] = await Promise.all([
+        const [dashRes, prodRes, salesRes] = await Promise.all([
           fetch(`${API_BASE}/api/seller/dashboard`, {
+            credentials: "include",
+            cache: "no-store",
+          }).catch(() => null),
+          fetch(`${API_BASE}/api/seller/products`, {
             credentials: "include",
             cache: "no-store",
           }),
           fetch(`${API_BASE}/api/seller/sales`, {
             credentials: "include",
             cache: "no-store",
-          }),
+          }).catch(() => null),
         ]);
 
         if (!active) return;
 
-        if (dashboardRes.ok) {
-          const data = await dashboardRes.json();
-          const payload = data?.data && typeof data.data === "object" ? data.data : data;
-          if (payload?.stats) {
-            setStats((prev) => ({ ...prev, ...payload.stats }));
-          }
+        if (!prodRes.ok) {
+          const err = await prodRes.json().catch(() => ({}));
+          throw new Error(err?.message || "Failed to load seller products.");
         }
 
-        if (salesRes.ok) {
-          const data = await salesRes.json();
-          const rows = extractSales(data);
-          setRecentSales(rows.slice(0, 5));
+        const prodData = await prodRes.json().catch(() => ({}));
+        setProducts(extractProducts(prodData));
+
+        if (dashRes?.ok) {
+          const dJson = await dashRes.json().catch(() => ({}));
+          setDashboardPayload(dJson?.data && typeof dJson.data === "object" ? dJson.data : dJson);
+        }
+
+        if (salesRes?.ok) {
+          const sJson = await salesRes.json().catch(() => ({}));
+          setSales(extractSales(sJson));
         }
       } catch (err) {
-        if (active) {
-          setError(err?.message || "Could not load seller overview.");
-        }
+        if (active) setError(err?.message || "Could not load seller overview.");
       } finally {
         if (active) setLoading(false);
       }
@@ -90,12 +93,113 @@ export default function SellerDashboardOverviewPage() {
     };
   }, []);
 
+  const metrics = useMemo(() => {
+    const normalizeStatus = (s) => String(s || "Pending").toLowerCase();
+    const totalProducts = products.length;
+    const approvedProducts = products.filter((p) => normalizeStatus(p.status) === "approved").length;
+    const pendingProducts = products.filter((p) => normalizeStatus(p.status) === "pending").length;
+    const rejectedProducts = products.filter((p) => normalizeStatus(p.status) === "rejected").length;
+
+    const paidSales = sales.filter((s) => {
+      const st = String(s.paymentStatus || s.status || "paid").toLowerCase();
+      return st === "paid" || st === "completed" || st === "succeeded";
+    });
+
+    const totalSalesCount =
+      paidSales.length > 0
+        ? paidSales.reduce((acc, r) => acc + Math.max(1, Number(r.quantity ?? 1)), 0)
+        : products.reduce((acc, p) => acc + Number(p.totalSales ?? 0), 0);
+
+    const grossFromSales = paidSales.reduce((sum, r) => {
+      const qty = Math.max(1, Number(r.quantity ?? 1));
+      const lineTotal =
+        r.grossAmount != null
+          ? Number(r.grossAmount)
+          : Number(r.price ?? r.amount ?? 0) * (r.price != null && r.amount == null ? qty : 1);
+      return sum + lineTotal;
+    }, 0);
+
+    const netEarnings =
+      paidSales.length > 0
+        ? paidSales.reduce((sum, r) => {
+            if (typeof r.sellerShare === "number") return sum + r.sellerShare;
+            const qty = Math.max(1, Number(r.quantity ?? 1));
+            const gross =
+              r.grossAmount != null
+                ? Number(r.grossAmount)
+                : Number(r.price ?? r.amount ?? 0) * (r.price != null && r.amount == null ? qty : 1);
+            return sum + gross * 0.9;
+          }, 0)
+        : Number(dashboardPayload?.stats?.estimatedEarnings ?? 0);
+
+    const ratedProducts = products.filter((p) => Number(p.rating ?? p.averageRating ?? 0) > 0);
+    const avgRating =
+      ratedProducts.length > 0
+        ? ratedProducts.reduce((sum, p) => sum + Number(p.rating ?? p.averageRating ?? 0), 0) /
+          ratedProducts.length
+        : Number(dashboardPayload?.stats?.averageRating ?? 0);
+
+    const monthMap = new Map();
+    for (const row of paidSales) {
+      const rawDate = row.purchaseDate || row.createdAt || row.date;
+      const d = rawDate ? new Date(rawDate) : null;
+      const key =
+        d && !Number.isNaN(d.getTime())
+          ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`
+          : "Current";
+      const gross =
+        row.grossAmount != null
+          ? Number(row.grossAmount)
+          : Number(row.price ?? row.amount ?? 0);
+      const net = typeof row.sellerShare === "number" ? row.sellerShare : gross * 0.9;
+      const qty = Math.max(1, Number(row.quantity ?? 1));
+
+      const prev = monthMap.get(key) || { month: key, sales: 0, gross: 0, earnings: 0 };
+      monthMap.set(key, {
+        month: key,
+        sales: prev.sales + qty,
+        gross: prev.gross + gross,
+        earnings: prev.earnings + net,
+      });
+    }
+
+    const monthlySeries =
+      monthMap.size > 0
+        ? Array.from(monthMap.values()).sort((a, b) => a.month.localeCompare(b.month))
+        : Array.isArray(dashboardPayload?.monthlySeries)
+          ? dashboardPayload.monthlySeries.map((m) => ({
+              month: m.month,
+              sales: Number(m.sales ?? 0),
+              gross: Number(m.gross ?? Number(m.earnings || 0) / 0.9),
+              earnings: Number(m.earnings ?? 0),
+            }))
+          : [];
+
+    const bestSellers = [...products]
+      .sort((a, b) => Number(b.totalSales ?? b.salesCount ?? 0) - Number(a.totalSales ?? a.salesCount ?? 0))
+      .slice(0, 5);
+
+    return {
+      totalProducts,
+      approvedProducts,
+      pendingProducts,
+      rejectedProducts,
+      totalSalesCount,
+      grossFromSales,
+      netEarnings,
+      avgRating,
+      monthlySeries,
+      bestSellers,
+    };
+  }, [products, sales, dashboardPayload]);
+
+  const maxEarnings = Math.max(1, ...metrics.monthlySeries.map((m) => Number(m.earnings || 0)));
+  const maxSales = Math.max(1, ...metrics.monthlySeries.map((m) => Number(m.sales || 0)));
+
   return (
     <DashboardPageShell
       allowedRoles={["seller"]}
       loginNextPath="/dashboard/seller"
-      backHref="/"
-      backLabel="Back to Store"
       loadingText="Loading seller dashboard..."
     >
       {(user) => (
@@ -112,15 +216,13 @@ export default function SellerDashboardOverviewPage() {
                 </span>
               </h1>
               <p className="mt-1 text-sm text-muted-foreground">
-                Overview of your listings, net earnings, and recent buyer orders.
+                Live product approvals, order revenue, ratings, and best sellers.
               </p>
             </div>
-
             <div className="flex flex-wrap gap-2">
-              <Link href="/dashboard/seller/sales">
+              <Link href="/dashboard/seller/products">
                 <Button variant="secondary" className="h-10 px-4 text-xs">
-                  Sales History
-                  <ArrowUpRight className="h-4 w-4" />
+                  My Products
                 </Button>
               </Link>
               <Link href="/dashboard/seller/products/add">
@@ -139,105 +241,162 @@ export default function SellerDashboardOverviewPage() {
             </div>
           )}
 
+          {/* Product Status Counts */}
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
               <div className="flex items-center justify-between pb-2">
-                <span className="text-xs font-medium text-muted-foreground">Products</span>
+                <span className="text-xs font-medium text-muted-foreground">Total Products</span>
                 <Package className="h-4 w-4 text-primary" />
               </div>
-              <p className="text-2xl font-extrabold text-foreground">
-                {stats.totalProducts}
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {stats.approvedProducts} approved
-              </p>
+              <p className="text-2xl font-extrabold text-foreground">{metrics.totalProducts}</p>
             </div>
 
+            <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+              <div className="flex items-center justify-between pb-2">
+                <span className="text-xs font-medium text-muted-foreground">Approved</span>
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              </div>
+              <p className="text-2xl font-extrabold text-foreground">{metrics.approvedProducts}</p>
+            </div>
+
+            <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+              <div className="flex items-center justify-between pb-2">
+                <span className="text-xs font-medium text-muted-foreground">Pending Review</span>
+                <Clock className="h-4 w-4 text-amber-500" />
+              </div>
+              <p className="text-2xl font-extrabold text-foreground">{metrics.pendingProducts}</p>
+            </div>
+
+            <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+              <div className="flex items-center justify-between pb-2">
+                <span className="text-xs font-medium text-muted-foreground">Rejected</span>
+                <XCircle className="h-4 w-4 text-destructive" />
+              </div>
+              <p className="text-2xl font-extrabold text-foreground">{metrics.rejectedProducts}</p>
+            </div>
+          </section>
+
+          {/* Sales, Earnings & Rating */}
+          <section className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
               <div className="flex items-center justify-between pb-2">
                 <span className="text-xs font-medium text-muted-foreground">Total Sales</span>
                 <ShoppingBag className="h-4 w-4 text-primary" />
               </div>
-              <p className="text-2xl font-extrabold text-foreground">{stats.totalSales}</p>
+              <p className="text-2xl font-extrabold text-foreground">{metrics.totalSalesCount}</p>
             </div>
 
             <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
               <div className="flex items-center justify-between pb-2">
-                <span className="text-xs font-medium text-muted-foreground">Net Earnings</span>
-                <DollarSign className="h-4 w-4 text-primary" />
+                <span className="text-xs font-medium text-muted-foreground">
+                  Estimated Earnings (90%)
+                </span>
+                <Wallet className="h-4 w-4 text-primary" />
               </div>
-              <p className="text-2xl font-extrabold text-foreground">
-                ${Number(stats.estimatedEarnings || 0).toFixed(2)}
+              <p className="text-2xl font-extrabold text-primary">
+                ${metrics.netEarnings.toFixed(2)}
               </p>
             </div>
 
             <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
               <div className="flex items-center justify-between pb-2">
-                <span className="text-xs font-medium text-muted-foreground">Avg. Rating</span>
-                <Star className="h-4 w-4 text-primary" />
+                <span className="text-xs font-medium text-muted-foreground">Average Rating</span>
+                <Star className="h-4 w-4 fill-primary text-primary" />
               </div>
               <p className="text-2xl font-extrabold text-foreground">
-                {Number(stats.averageRating || 0).toFixed(1)}
+                {metrics.avgRating > 0 ? metrics.avgRating.toFixed(2) : "0.00"}
               </p>
             </div>
           </section>
 
-          <section className="rounded-2xl border border-border bg-card p-6 shadow-xs">
-            <div className="mb-4 flex items-center justify-between gap-4">
-              <h2 className="text-lg font-bold text-foreground">Recent Sales</h2>
-              <Link href="/dashboard/seller/sales">
-                <Button variant="secondary" className="h-9 px-3.5 text-xs">
-                  View All
-                </Button>
-              </Link>
-            </div>
+          {/* Monthly Charts + Best Sellers */}
+          <section className="grid gap-6 lg:grid-cols-3">
+            <div className="rounded-2xl border border-border bg-card p-6 shadow-xs lg:col-span-2">
+              <div className="mb-4 flex items-center justify-between">
+                <h2 className="text-lg font-bold text-foreground">
+                  Monthly Sales & Net Earnings
+                </h2>
+                <Link
+                  href="/dashboard/seller/earnings"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                >
+                  Earnings Ledger
+                  <ArrowUpRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
 
-            {loading ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                Loading recent sales...
-              </p>
-            ) : recentSales.length === 0 ? (
-              <p className="rounded-xl border border-dashed border-border bg-muted/30 p-8 text-center text-sm text-muted-foreground">
-                No recent sales yet.
-              </p>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Order</TableHead>
-                    <TableHead>Product</TableHead>
-                    <TableHead>Net (90%)</TableHead>
-                    <TableHead>Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {recentSales.map((row, idx) => {
-                    const gross = Number(row.price ?? row.amount ?? 0);
-                    const net =
-                      typeof row.sellerShare === "number"
-                        ? row.sellerShare
-                        : Number((gross * 0.9).toFixed(2));
-                    const key = `${row.orderId || row._id || row.id || "sale"}-${row.productId || idx}`;
+              {loading ? (
+                <p className="py-10 text-center text-sm text-muted-foreground">
+                  Calculating chart statistics...
+                </p>
+              ) : metrics.monthlySeries.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-border bg-muted/30 p-8 text-center text-sm text-muted-foreground">
+                  No completed monthly orders yet.
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  {metrics.monthlySeries.map((row) => {
+                    const earnPct = Math.round((Number(row.earnings || 0) / maxEarnings) * 100);
+                    const salesPct = Math.round((Number(row.sales || 0) / maxSales) * 100);
                     return (
-                      <TableRow key={key}>
-                        <TableCell className="font-mono text-xs">
-                          {row.orderId || row._id || row.id}
-                        </TableCell>
-                        <TableCell className="font-semibold text-foreground">
-                          {row.productTitle || row.title}
-                        </TableCell>
-                        <TableCell className="font-semibold text-foreground">
-                          ${net.toFixed(2)}
-                        </TableCell>
-                        <TableCell>
-                          <Badge>{row.paymentStatus || "paid"}</Badge>
-                        </TableCell>
-                      </TableRow>
+                      <div key={row.month} className="space-y-1.5">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-mono font-semibold text-foreground">
+                            {row.month}
+                          </span>
+                          <span className="text-muted-foreground">
+                            {row.sales} sales ·{" "}
+                            <strong className="text-foreground">
+                              ${Number(row.earnings || 0).toFixed(2)}
+                            </strong>
+                          </span>
+                        </div>
+                        <div className="h-2.5 w-full overflow-hidden rounded-full bg-muted">
+                          <div
+                            className="h-full rounded-full bg-primary transition-all"
+                            style={{ width: `${Math.max(earnPct, 4)}%` }}
+                          />
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted/70">
+                          <div
+                            className="h-full rounded-full bg-primary/50 transition-all"
+                            style={{ width: `${Math.max(salesPct, 2)}%` }}
+                          />
+                        </div>
+                      </div>
                     );
                   })}
-                </TableBody>
-              </Table>
-            )}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
+              <h2 className="mb-4 text-lg font-bold text-foreground">Best-Selling Products</h2>
+              {loading ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">Loading...</p>
+              ) : metrics.bestSellers.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No products available yet.</p>
+              ) : (
+                <ul className="space-y-3">
+                  {metrics.bestSellers.map((prod, idx) => (
+                    <li
+                      key={String(prod._id || prod.id || idx)}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background p-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-foreground">
+                          {prod.title}
+                        </p>
+                        <p className="text-xs text-muted-foreground">{prod.category}</p>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-accent px-2.5 py-1 font-mono text-xs font-semibold text-foreground">
+                        {Number(prod.totalSales ?? prod.salesCount ?? 0)} sold
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </section>
         </>
       )}

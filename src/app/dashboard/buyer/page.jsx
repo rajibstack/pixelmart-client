@@ -131,18 +131,25 @@ export default function BuyerDashboardOverviewPage() {
       loadingText="Loading buyer dashboard..."
     >
       {(user) => (
-        <>
+        <div className="space-y-6">
+          <div className="rounded-2xl border border-border bg-card px-5 py-4 shadow-xs">
+            <p className="font-mono text-xs text-muted-foreground">Dashboard / Buyer</p>
+            <h1 className="text-2xl font-extrabold tracking-tight text-foreground">
+              Overview
+            </h1>
+          </div>
+
           <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-border bg-card p-6 shadow-xs">
             <div>
               <Badge variant="secondary" className="font-mono text-[11px] uppercase">
                 Buyer Library
               </Badge>
-              <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+              <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
                 Welcome back,{" "}
                 <span className="bg-[image:var(--brand-gradient)] bg-clip-text text-transparent">
                   {user?.name || "Buyer"}
                 </span>
-              </h1>
+              </h2>
               <p className="mt-1 text-sm text-muted-foreground">{user?.email || ""}</p>
             </div>
 
@@ -286,7 +293,7 @@ export default function BuyerDashboardOverviewPage() {
               </Table>
             )}
           </section>
-        </>
+        </div>
       )}
     </DashboardPageShell>
   );

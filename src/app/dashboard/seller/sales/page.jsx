@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { TrendingUp, AlertCircle } from "lucide-react";
 import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
-import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import {
   Table,
@@ -49,21 +48,28 @@ export default function SellerSalesPage() {
 
         const data = await res.json();
         const payload = data?.data && typeof data.data === "object" ? data.data : data;
-        const rows = extractSales(data);
+        const paidRows = extractSales(data).filter((row) => {
+          const st = String(row.paymentStatus || row.status || "paid").toLowerCase();
+          return st === "paid" || st === "completed" || st === "succeeded";
+        });
+
         if (active) {
-          setSales(rows);
+          setSales(paidRows);
           if (payload?.summary) {
             setSummary({
-              totalOrders: Number(payload.summary.totalOrders ?? rows.length),
+              totalOrders: Number(payload.summary.totalOrders ?? paidRows.length),
               gmv: Number(payload.summary.gmv ?? 0),
               platformFeeTotal: Number(payload.summary.platformFeeTotal ?? 0),
               netEarnings: Number(payload.summary.netEarnings ?? 0),
             });
           } else {
-            const gmv = rows.reduce((s, r) => s + Number(r.price ?? r.amount ?? 0), 0);
+            const gmv = paidRows.reduce(
+              (s, r) => s + Number(r.grossAmount ?? r.price ?? r.amount ?? 0),
+              0
+            );
             const fee = Number((gmv * 0.1).toFixed(2));
             setSummary({
-              totalOrders: rows.length,
+              totalOrders: paidRows.length,
               gmv: Number(gmv.toFixed(2)),
               platformFeeTotal: fee,
               netEarnings: Number((gmv - fee).toFixed(2)),
@@ -97,7 +103,7 @@ export default function SellerSalesPage() {
           Sales History
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Completed orders and 90% net creator share after 10% platform commission.
+          Completed orders for your products with 10% platform fee and 90% net creator share.
         </p>
       </section>
 
@@ -107,11 +113,11 @@ export default function SellerSalesPage() {
           <p className="mt-1 text-2xl font-extrabold text-foreground">{summary.totalOrders}</p>
         </div>
         <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
-          <p className="text-xs font-medium text-muted-foreground">Gross GMV</p>
+          <p className="text-xs font-medium text-muted-foreground">Gross Sale</p>
           <p className="mt-1 text-2xl font-extrabold text-foreground">${summary.gmv.toFixed(2)}</p>
         </div>
         <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
-          <p className="text-xs font-medium text-muted-foreground">Platform Fee (10%)</p>
+          <p className="text-xs font-medium text-muted-foreground">Commission (10%)</p>
           <p className="mt-1 text-2xl font-extrabold text-foreground">
             ${summary.platformFeeTotal.toFixed(2)}
           </p>
@@ -141,35 +147,49 @@ export default function SellerSalesPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Order</TableHead>
+                <TableHead>Order ID</TableHead>
                 <TableHead>Product</TableHead>
-                <TableHead>Gross</TableHead>
-                <TableHead>Net (90%)</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>Purchase Date</TableHead>
+                <TableHead>Qty</TableHead>
+                <TableHead>Gross Sale</TableHead>
+                <TableHead>Commission (10%)</TableHead>
+                <TableHead className="text-right">Net (90%)</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {sales.map((row, idx) => {
-                const gross = Number(row.price ?? row.amount ?? 0);
+                const qty = Math.max(1, Number(row.quantity ?? 1));
+                const gross = Number(row.grossAmount ?? row.price ?? row.amount ?? 0);
+                const commission =
+                  typeof row.platformFee === "number"
+                    ? row.platformFee
+                    : Number((gross * 0.1).toFixed(2));
                 const net =
                   typeof row.sellerShare === "number"
                     ? row.sellerShare
-                    : Number((gross * 0.9).toFixed(2));
+                    : Number((gross - commission).toFixed(2));
+                const rawDate = row.purchaseDate || row.createdAt || row.date;
+                const formattedDate = rawDate
+                  ? new Date(rawDate).toLocaleDateString()
+                  : "-";
                 const rowKey = `${row.orderId || row._id || row.id || "sale"}-${row.productId || idx}`;
+
                 return (
                   <TableRow key={rowKey}>
                     <TableCell className="font-mono text-xs">
                       {row.orderId || row._id || row.id}
                     </TableCell>
                     <TableCell className="font-semibold text-foreground">
-                      {row.productTitle || row.title}
+                      {row.productTitle || row.title || "Digital Asset"}
                     </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{formattedDate}</TableCell>
+                    <TableCell>{qty}</TableCell>
                     <TableCell>${gross.toFixed(2)}</TableCell>
-                    <TableCell className="font-semibold text-foreground">
-                      ${net.toFixed(2)}
+                    <TableCell className="text-muted-foreground">
+                      ${commission.toFixed(2)}
                     </TableCell>
-                    <TableCell>
-                      <Badge variant="default">{row.paymentStatus || "paid"}</Badge>
+                    <TableCell className="text-right font-semibold text-primary">
+                      ${net.toFixed(2)}
                     </TableCell>
                   </TableRow>
                 );

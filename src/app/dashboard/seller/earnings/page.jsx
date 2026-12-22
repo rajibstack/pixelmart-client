@@ -15,9 +15,20 @@ import {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
 
+function extractSales(payload) {
+  if (Array.isArray(payload?.sales)) return payload.sales;
+  if (Array.isArray(payload?.data?.sales)) return payload.data.sales;
+  if (Array.isArray(payload?.data)) return payload.data;
+  return [];
+}
+
 export default function SellerEarningsPage() {
-  const [stats, setStats] = useState({ estimatedEarnings: 0, totalSales: 0 });
-  const [series, setSeries] = useState([]);
+  const [sales, setSales] = useState([]);
+  const [summary, setSummary] = useState({
+    gross: 0,
+    commission: 0,
+    net: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -26,7 +37,7 @@ export default function SellerEarningsPage() {
 
     async function loadEarnings() {
       try {
-        const res = await fetch(`${API_BASE}/api/seller/dashboard`, {
+        const res = await fetch(`${API_BASE}/api/seller/sales`, {
           credentials: "include",
           cache: "no-store",
         });
@@ -36,10 +47,21 @@ export default function SellerEarningsPage() {
         }
 
         const data = await res.json();
-        const payload = data?.data && typeof data.data === "object" ? data.data : data;
+        const paidRows = extractSales(data).filter((row) => {
+          const st = String(row.paymentStatus || row.status || "paid").toLowerCase();
+          return st === "paid" || st === "completed" || st === "succeeded";
+        });
+
+        const gross = paidRows.reduce(
+          (sum, r) => sum + Number(r.grossAmount ?? r.price ?? r.amount ?? 0),
+          0
+        );
+        const commission = Number((gross * 0.1).toFixed(2));
+        const net = Number((gross - commission).toFixed(2));
+
         if (active) {
-          setStats(payload?.stats || { estimatedEarnings: 0, totalSales: 0 });
-          setSeries(Array.isArray(payload?.monthlySeries) ? payload.monthlySeries : []);
+          setSales(paidRows);
+          setSummary({ gross, commission, net });
         }
       } catch (err) {
         if (active) setError(err?.message || "Could not fetch earnings summary.");
@@ -54,10 +76,6 @@ export default function SellerEarningsPage() {
     };
   }, []);
 
-  const netEarnings = Math.max(0, Number(stats.estimatedEarnings || 0));
-  const grossEstimate = netEarnings > 0 ? netEarnings / 0.9 : 0;
-  const platformFee = Math.max(0, grossEstimate - netEarnings);
-
   return (
     <DashboardPageShell
       allowedRoles={["seller"]}
@@ -68,13 +86,13 @@ export default function SellerEarningsPage() {
     >
       <section className="rounded-3xl border border-border bg-card p-6 shadow-xs">
         <Badge variant="secondary" className="font-mono text-[11px] uppercase">
-          Revenue & Payouts
+          Revenue & Reporting
         </Badge>
         <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
           Seller Earnings
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Creators retain 90% of paid orders after the 10% PixelMart platform fee.
+          Creators retain 90% of verified paid orders after the 10% platform commission.
         </p>
       </section>
 
@@ -88,10 +106,10 @@ export default function SellerEarningsPage() {
       <section className="grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
           <div className="flex items-center justify-between pb-2">
-            <h2 className="text-xs font-medium text-muted-foreground">Net Earnings (90%)</h2>
-            <Wallet className="h-4 w-4 text-primary" />
+            <h2 className="text-xs font-medium text-muted-foreground">Gross Sales</h2>
+            <DollarSign className="h-4 w-4 text-primary" />
           </div>
-          <p className="text-2xl font-extrabold text-foreground">${netEarnings.toFixed(2)}</p>
+          <p className="text-2xl font-extrabold text-foreground">${summary.gross.toFixed(2)}</p>
         </div>
 
         <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
@@ -99,43 +117,68 @@ export default function SellerEarningsPage() {
             <h2 className="text-xs font-medium text-muted-foreground">Platform Fee (10%)</h2>
             <ShieldCheck className="h-4 w-4 text-primary" />
           </div>
-          <p className="text-2xl font-extrabold text-foreground">${platformFee.toFixed(2)}</p>
+          <p className="text-2xl font-extrabold text-foreground">
+            ${summary.commission.toFixed(2)}
+          </p>
         </div>
 
         <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
           <div className="flex items-center justify-between pb-2">
-            <h2 className="text-xs font-medium text-muted-foreground">Total Sales Count</h2>
-            <DollarSign className="h-4 w-4 text-primary" />
+            <h2 className="text-xs font-medium text-muted-foreground">Net Earnings (90%)</h2>
+            <Wallet className="h-4 w-4 text-primary" />
           </div>
-          <p className="text-2xl font-extrabold text-foreground">{stats.totalSales ?? 0}</p>
+          <p className="text-2xl font-extrabold text-primary">${summary.net.toFixed(2)}</p>
         </div>
       </section>
 
       <section className="rounded-2xl border border-border bg-card p-6 shadow-xs">
-        <h2 className="mb-4 text-lg font-bold text-foreground">Monthly Earnings</h2>
+        <h2 className="mb-4 text-lg font-bold text-foreground">Earnings History</h2>
         {loading ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">Loading monthly data...</p>
-        ) : series.length === 0 ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">Loading ledger...</p>
+        ) : sales.length === 0 ? (
           <p className="rounded-xl border border-dashed border-border bg-muted/30 p-8 text-center text-sm text-muted-foreground">
-            No monthly payout data available yet.
+            No verified paid earnings recorded yet.
           </p>
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Month</TableHead>
-                <TableHead className="text-right">Net Earnings</TableHead>
+                <TableHead>Order</TableHead>
+                <TableHead>Product</TableHead>
+                <TableHead>Date</TableHead>
+                <TableHead>Gross</TableHead>
+                <TableHead>Fee (10%)</TableHead>
+                <TableHead className="text-right">Net (90%)</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {series.map((row) => (
-                <TableRow key={row.month}>
-                  <TableCell className="font-mono text-xs">{row.month}</TableCell>
-                  <TableCell className="text-right font-semibold text-foreground">
-                    ${Number(row.earnings || 0).toFixed(2)}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {sales.map((row, idx) => {
+                const gross = Number(row.grossAmount ?? row.price ?? row.amount ?? 0);
+                const fee = Number((gross * 0.1).toFixed(2));
+                const net =
+                  typeof row.sellerShare === "number"
+                    ? row.sellerShare
+                    : Number((gross - fee).toFixed(2));
+                const rawDate = row.purchaseDate || row.createdAt || row.date;
+                return (
+                  <TableRow key={`${row.orderId || row._id || idx}-${idx}`}>
+                    <TableCell className="font-mono text-xs">
+                      {row.orderId || row._id || row.id}
+                    </TableCell>
+                    <TableCell className="font-semibold text-foreground">
+                      {row.productTitle || row.title || "Digital Asset"}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {rawDate ? new Date(rawDate).toLocaleDateString() : "-"}
+                    </TableCell>
+                    <TableCell>${gross.toFixed(2)}</TableCell>
+                    <TableCell className="text-muted-foreground">${fee.toFixed(2)}</TableCell>
+                    <TableCell className="text-right font-semibold text-primary">
+                      ${net.toFixed(2)}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         )}
