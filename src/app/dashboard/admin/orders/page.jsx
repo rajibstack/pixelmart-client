@@ -15,7 +15,10 @@ import {
   TableRow,
 } from "@/components/ui/Table";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(
+  /\/+$/,
+  ""
+);
 
 function extractList(payload, key) {
   if (Array.isArray(payload?.[key])) return payload[key];
@@ -80,7 +83,6 @@ export default function AdminOrdersPage() {
     <DashboardPageShell
       allowedRoles={["admin"]}
       loginNextPath="/dashboard/admin/orders"
-      backHref="/dashboard/admin"
     >
       <section className="flex flex-wrap items-end justify-between gap-4 rounded-3xl border border-border bg-card p-6 shadow-xs">
         <div>
@@ -141,7 +143,9 @@ export default function AdminOrdersPage() {
             <TableBody>
               {filtered.map((o, i) => {
                 const itemsCount = Array.isArray(o.items) ? o.items.length : 1;
-                const dateStr = o.createdAt ? new Date(o.createdAt).toLocaleDateString() : "-";
+                const dateStr = o.createdAt
+                  ? new Date(o.createdAt).toLocaleDateString()
+                  : "-";
                 return (
                   <TableRow key={String(o._id || o.orderId || i)}>
                     <TableCell className="font-mono text-xs">{o.orderId || o._id}</TableCell>
@@ -194,7 +198,10 @@ export default function AdminOrdersPage() {
             <div className="mt-4 space-y-1.5 text-xs">
               <p>Buyer: {selectedOrder.buyerEmail || selectedOrder.buyerName || "—"}</p>
               <p>Status: {selectedOrder.status || "pending"}</p>
-              <p>Total: ${Number(selectedOrder.totalAmount ?? selectedOrder.amount ?? 0).toFixed(2)}</p>
+              <p>
+                Total: $
+                {Number(selectedOrder.totalAmount ?? selectedOrder.amount ?? 0).toFixed(2)}
+              </p>
               {Array.isArray(selectedOrder.items) && selectedOrder.items.length > 0 && (
                 <div className="pt-2">
                   <p className="font-semibold">Purchased Assets:</p>

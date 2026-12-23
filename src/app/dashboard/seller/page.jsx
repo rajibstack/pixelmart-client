@@ -18,7 +18,10 @@ import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(
+  /\/+$/,
+  ""
+);
 
 function extractProducts(payload) {
   if (Array.isArray(payload?.products)) return payload.products;
@@ -73,7 +76,9 @@ export default function SellerDashboardOverviewPage() {
 
         if (dashRes?.ok) {
           const dJson = await dashRes.json().catch(() => ({}));
-          setDashboardPayload(dJson?.data && typeof dJson.data === "object" ? dJson.data : dJson);
+          setDashboardPayload(
+            dJson?.data && typeof dJson.data === "object" ? dJson.data : dJson
+          );
         }
 
         if (salesRes?.ok) {
@@ -96,9 +101,15 @@ export default function SellerDashboardOverviewPage() {
   const metrics = useMemo(() => {
     const normalizeStatus = (s) => String(s || "Pending").toLowerCase();
     const totalProducts = products.length;
-    const approvedProducts = products.filter((p) => normalizeStatus(p.status) === "approved").length;
-    const pendingProducts = products.filter((p) => normalizeStatus(p.status) === "pending").length;
-    const rejectedProducts = products.filter((p) => normalizeStatus(p.status) === "rejected").length;
+    const approvedProducts = products.filter(
+      (p) => normalizeStatus(p.status) === "approved"
+    ).length;
+    const pendingProducts = products.filter(
+      (p) => normalizeStatus(p.status) === "pending"
+    ).length;
+    const rejectedProducts = products.filter(
+      (p) => normalizeStatus(p.status) === "rejected"
+    ).length;
 
     const paidSales = sales.filter((s) => {
       const st = String(s.paymentStatus || s.status || "paid").toLowerCase();
@@ -110,15 +121,6 @@ export default function SellerDashboardOverviewPage() {
         ? paidSales.reduce((acc, r) => acc + Math.max(1, Number(r.quantity ?? 1)), 0)
         : products.reduce((acc, p) => acc + Number(p.totalSales ?? 0), 0);
 
-    const grossFromSales = paidSales.reduce((sum, r) => {
-      const qty = Math.max(1, Number(r.quantity ?? 1));
-      const lineTotal =
-        r.grossAmount != null
-          ? Number(r.grossAmount)
-          : Number(r.price ?? r.amount ?? 0) * (r.price != null && r.amount == null ? qty : 1);
-      return sum + lineTotal;
-    }, 0);
-
     const netEarnings =
       paidSales.length > 0
         ? paidSales.reduce((sum, r) => {
@@ -127,16 +129,21 @@ export default function SellerDashboardOverviewPage() {
             const gross =
               r.grossAmount != null
                 ? Number(r.grossAmount)
-                : Number(r.price ?? r.amount ?? 0) * (r.price != null && r.amount == null ? qty : 1);
+                : Number(r.price ?? r.amount ?? 0) *
+                  (r.price != null && r.amount == null ? qty : 1);
             return sum + gross * 0.9;
           }, 0)
         : Number(dashboardPayload?.stats?.estimatedEarnings ?? 0);
 
-    const ratedProducts = products.filter((p) => Number(p.rating ?? p.averageRating ?? 0) > 0);
+    const ratedProducts = products.filter(
+      (p) => Number(p.rating ?? p.averageRating ?? 0) > 0
+    );
     const avgRating =
       ratedProducts.length > 0
-        ? ratedProducts.reduce((sum, p) => sum + Number(p.rating ?? p.averageRating ?? 0), 0) /
-          ratedProducts.length
+        ? ratedProducts.reduce(
+            (sum, p) => sum + Number(p.rating ?? p.averageRating ?? 0),
+            0
+          ) / ratedProducts.length
         : Number(dashboardPayload?.stats?.averageRating ?? 0);
 
     const monthMap = new Map();
@@ -176,7 +183,11 @@ export default function SellerDashboardOverviewPage() {
           : [];
 
     const bestSellers = [...products]
-      .sort((a, b) => Number(b.totalSales ?? b.salesCount ?? 0) - Number(a.totalSales ?? a.salesCount ?? 0))
+      .sort(
+        (a, b) =>
+          Number(b.totalSales ?? b.salesCount ?? 0) -
+          Number(a.totalSales ?? a.salesCount ?? 0)
+      )
       .slice(0, 5);
 
     return {
@@ -185,7 +196,6 @@ export default function SellerDashboardOverviewPage() {
       pendingProducts,
       rejectedProducts,
       totalSalesCount,
-      grossFromSales,
       netEarnings,
       avgRating,
       monthlySeries,
@@ -193,7 +203,10 @@ export default function SellerDashboardOverviewPage() {
     };
   }, [products, sales, dashboardPayload]);
 
-  const maxEarnings = Math.max(1, ...metrics.monthlySeries.map((m) => Number(m.earnings || 0)));
+  const maxEarnings = Math.max(
+    1,
+    ...metrics.monthlySeries.map((m) => Number(m.earnings || 0))
+  );
   const maxSales = Math.max(1, ...metrics.monthlySeries.map((m) => Number(m.sales || 0)));
 
   return (
@@ -241,14 +254,17 @@ export default function SellerDashboardOverviewPage() {
             </div>
           )}
 
-          {/* Product Status Counts */}
           <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
               <div className="flex items-center justify-between pb-2">
-                <span className="text-xs font-medium text-muted-foreground">Total Products</span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  Total Products
+                </span>
                 <Package className="h-4 w-4 text-primary" />
               </div>
-              <p className="text-2xl font-extrabold text-foreground">{metrics.totalProducts}</p>
+              <p className="text-2xl font-extrabold text-foreground">
+                {metrics.totalProducts}
+              </p>
             </div>
 
             <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
@@ -256,15 +272,21 @@ export default function SellerDashboardOverviewPage() {
                 <span className="text-xs font-medium text-muted-foreground">Approved</span>
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
               </div>
-              <p className="text-2xl font-extrabold text-foreground">{metrics.approvedProducts}</p>
+              <p className="text-2xl font-extrabold text-foreground">
+                {metrics.approvedProducts}
+              </p>
             </div>
 
             <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
               <div className="flex items-center justify-between pb-2">
-                <span className="text-xs font-medium text-muted-foreground">Pending Review</span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  Pending Review
+                </span>
                 <Clock className="h-4 w-4 text-amber-500" />
               </div>
-              <p className="text-2xl font-extrabold text-foreground">{metrics.pendingProducts}</p>
+              <p className="text-2xl font-extrabold text-foreground">
+                {metrics.pendingProducts}
+              </p>
             </div>
 
             <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
@@ -272,18 +294,21 @@ export default function SellerDashboardOverviewPage() {
                 <span className="text-xs font-medium text-muted-foreground">Rejected</span>
                 <XCircle className="h-4 w-4 text-destructive" />
               </div>
-              <p className="text-2xl font-extrabold text-foreground">{metrics.rejectedProducts}</p>
+              <p className="text-2xl font-extrabold text-foreground">
+                {metrics.rejectedProducts}
+              </p>
             </div>
           </section>
 
-          {/* Sales, Earnings & Rating */}
           <section className="grid gap-4 sm:grid-cols-3">
             <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
               <div className="flex items-center justify-between pb-2">
                 <span className="text-xs font-medium text-muted-foreground">Total Sales</span>
                 <ShoppingBag className="h-4 w-4 text-primary" />
               </div>
-              <p className="text-2xl font-extrabold text-foreground">{metrics.totalSalesCount}</p>
+              <p className="text-2xl font-extrabold text-foreground">
+                {metrics.totalSalesCount}
+              </p>
             </div>
 
             <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
@@ -300,7 +325,9 @@ export default function SellerDashboardOverviewPage() {
 
             <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
               <div className="flex items-center justify-between pb-2">
-                <span className="text-xs font-medium text-muted-foreground">Average Rating</span>
+                <span className="text-xs font-medium text-muted-foreground">
+                  Average Rating
+                </span>
                 <Star className="h-4 w-4 fill-primary text-primary" />
               </div>
               <p className="text-2xl font-extrabold text-foreground">
@@ -309,7 +336,6 @@ export default function SellerDashboardOverviewPage() {
             </div>
           </section>
 
-          {/* Monthly Charts + Best Sellers */}
           <section className="grid gap-6 lg:grid-cols-3">
             <div className="rounded-2xl border border-border bg-card p-6 shadow-xs lg:col-span-2">
               <div className="mb-4 flex items-center justify-between">
@@ -336,8 +362,12 @@ export default function SellerDashboardOverviewPage() {
               ) : (
                 <div className="space-y-4">
                   {metrics.monthlySeries.map((row) => {
-                    const earnPct = Math.round((Number(row.earnings || 0) / maxEarnings) * 100);
-                    const salesPct = Math.round((Number(row.sales || 0) / maxSales) * 100);
+                    const earnPct = Math.round(
+                      (Number(row.earnings || 0) / maxEarnings) * 100
+                    );
+                    const salesPct = Math.round(
+                      (Number(row.sales || 0) / maxSales) * 100
+                    );
                     return (
                       <div key={row.month} className="space-y-1.5">
                         <div className="flex items-center justify-between text-xs">
@@ -371,7 +401,9 @@ export default function SellerDashboardOverviewPage() {
             </div>
 
             <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
-              <h2 className="mb-4 text-lg font-bold text-foreground">Best-Selling Products</h2>
+              <h2 className="mb-4 text-lg font-bold text-foreground">
+                Best-Selling Products
+              </h2>
               {loading ? (
                 <p className="py-8 text-center text-sm text-muted-foreground">Loading...</p>
               ) : metrics.bestSellers.length === 0 ? (

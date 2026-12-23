@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Star, Trash2, Edit3 } from "lucide-react";
 import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(
+  /\/+$/,
+  ""
+);
 
 function extractReviews(payload) {
   if (Array.isArray(payload?.reviews)) return payload.reviews;
@@ -34,7 +37,7 @@ export default function BuyerReviewsPage() {
   const [deletingId, setDeletingId] = useState("");
   const [error, setError] = useState("");
 
-  async function loadData() {
+  const loadData = useCallback(async () => {
     const [revRes, purRes] = await Promise.all([
       fetch(`${API_BASE}/api/reviews/mine`, {
         credentials: "include",
@@ -53,15 +56,15 @@ export default function BuyerReviewsPage() {
       const pData = await purRes.json();
       const bought = normalizePurchases(pData);
       setPurchases(bought);
-      if (!productId && bought[0]?.productId) {
-        setProductId(String(bought[0].productId));
+      if (bought[0]?.productId) {
+        setProductId((prev) => prev || String(bought[0].productId));
       }
     }
-  }
+  }, []);
 
   useEffect(() => {
     loadData().catch(() => {});
-  }, []);
+  }, [loadData]);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -138,7 +141,6 @@ export default function BuyerReviewsPage() {
     <DashboardPageShell
       allowedRoles={["buyer", "seller", "admin"]}
       loginNextPath="/dashboard/buyer/reviews"
-      backHref="/dashboard/buyer"
     >
       <section className="rounded-3xl border border-border bg-card p-6 shadow-xs">
         <Badge variant="secondary" className="font-mono text-[11px] uppercase">

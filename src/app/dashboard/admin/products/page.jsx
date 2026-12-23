@@ -14,7 +14,10 @@ import {
   TableRow,
 } from "@/components/ui/Table";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(
+  /\/+$/,
+  ""
+);
 
 function extractList(payload, key) {
   if (Array.isArray(payload?.[key])) return payload[key];
@@ -121,7 +124,6 @@ export default function AdminProductsPage() {
     <DashboardPageShell
       allowedRoles={["admin"]}
       loginNextPath="/dashboard/admin/products"
-      backHref="/dashboard/admin"
     >
       <section className="rounded-3xl border border-border bg-card p-6 shadow-xs">
         <Badge variant="secondary" className="font-mono text-[11px] uppercase">
@@ -173,7 +175,9 @@ export default function AdminProductsPage() {
                       {p.sellerName || p.sellerEmail || p.sellerId || "—"}
                     </TableCell>
                     <TableCell>{p.category || "—"}</TableCell>
-                    <TableCell>${Number(p.discountPrice ?? p.price ?? 0).toFixed(2)}</TableCell>
+                    <TableCell>
+                      ${Number(p.discountPrice ?? p.price ?? 0).toFixed(2)}
+                    </TableCell>
                     <TableCell>
                       <Badge
                         variant={

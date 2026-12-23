@@ -14,7 +14,10 @@ import {
   TableRow,
 } from "@/components/ui/Table";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(
+  /\/+$/,
+  ""
+);
 
 function extractList(payload, key) {
   if (Array.isArray(payload?.[key])) return payload[key];
@@ -136,7 +139,6 @@ export default function AdminUsersPage() {
     <DashboardPageShell
       allowedRoles={["admin"]}
       loginNextPath="/dashboard/admin/users"
-      backHref="/dashboard/admin"
     >
       <section className="rounded-3xl border border-border bg-card p-6 shadow-xs">
         <Badge variant="secondary" className="font-mono text-[11px] uppercase">
@@ -181,9 +183,10 @@ export default function AdminUsersPage() {
                 const id = String(u.id || u._id || i);
                 const role = String(u.role || "buyer").toLowerCase();
                 const isLastAdmin = role === "admin" && !u.banned && activeAdminCount <= 1;
-                const regDate = u.createdAt || u.registeredAt
-                  ? new Date(u.createdAt || u.registeredAt).toLocaleDateString()
-                  : "-";
+                const regDate =
+                  u.createdAt || u.registeredAt
+                    ? new Date(u.createdAt || u.registeredAt).toLocaleDateString()
+                    : "-";
 
                 return (
                   <TableRow key={id}>
@@ -248,7 +251,7 @@ export default function AdminUsersPage() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="mt-4 space-y-1.5 text-xs font-mono">
+            <div className="mt-4 space-y-1.5 font-mono text-xs">
               <p>ID: {String(selectedUser.id || selectedUser._id)}</p>
               <p>Role: {selectedUser.role || "buyer"}</p>
               <p>Status: {selectedUser.banned ? "Blocked" : "Active"}</p>

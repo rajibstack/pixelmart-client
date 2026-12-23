@@ -16,7 +16,10 @@ import {
 import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
 import { Badge } from "@/components/ui/Badge";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(
+  /\/+$/,
+  ""
+);
 
 function extractList(payload, key) {
   if (Array.isArray(payload?.[key])) return payload[key];
@@ -41,8 +44,8 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const loadData = useCallback(async () => {
-    const fetchOpts = { credentials: "include", cache: "no-store" };
+  const loadData = useCallback(async (signal) => {
+    const fetchOpts = { credentials: "include", cache: "no-store", signal };
     const [ovRes, usersRes, prodsRes, ordersRes, appsRes] = await Promise.all([
       fetch(`${API_BASE}/api/admin/overview`, fetchOpts).catch(() => null),
       fetch(`${API_BASE}/api/admin/users`, fetchOpts).catch(() => null),
@@ -50,6 +53,8 @@ export default function AdminDashboardPage() {
       fetch(`${API_BASE}/api/admin/orders`, fetchOpts).catch(() => null),
       fetch(`${API_BASE}/api/admin/seller-applications`, fetchOpts).catch(() => null),
     ]);
+
+    if (signal?.aborted) return;
 
     if (ovRes?.ok) {
       const json = await ovRes.json().catch(() => ({}));
@@ -70,16 +75,22 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
-    loadData()
+
+    loadData(controller.signal)
       .catch(() => {
-        if (active) setError("Could not load admin overview records.");
+        if (active && !controller.signal.aborted) {
+          setError("Could not load admin overview records.");
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
       });
+
     return () => {
       active = false;
+      controller.abort();
     };
   }, [loadData]);
 
@@ -117,7 +128,6 @@ export default function AdminDashboardPage() {
         ? paidOrders.reduce((sum, o) => sum + Number(o.totalAmount ?? o.amount ?? 0), 0)
         : Number(overview?.gmv ?? 0);
 
-    // Monthly sales & revenue
     const revMap = new Map();
     for (const o of paidOrders) {
       const key = monthKey(o.createdAt || o.orderDate || o.date) || "Current";
@@ -132,7 +142,6 @@ export default function AdminDashboardPage() {
       a.month.localeCompare(b.month)
     );
 
-    // Monthly user registrations
     const regMap = new Map();
     for (const u of users) {
       const key = monthKey(u.createdAt || u.registeredAt || u.date) || "Current";
@@ -142,7 +151,6 @@ export default function AdminDashboardPage() {
       .map(([month, count]) => ({ month, count }))
       .sort((a, b) => a.month.localeCompare(b.month));
 
-    // Product category distribution
     const catMap = new Map();
     for (const p of products) {
       const cat = p.category || "Uncategorized";
@@ -189,8 +197,6 @@ export default function AdminDashboardPage() {
     <DashboardPageShell
       allowedRoles={["admin"]}
       loginNextPath="/dashboard/admin"
-      backHref="/catalog"
-      backLabel="View Catalog"
       loadingText="Verifying admin privileges..."
     >
       <section className="rounded-3xl border border-border bg-card p-6 shadow-xs">
@@ -238,7 +244,6 @@ export default function AdminDashboardPage() {
       </section>
 
       <section className="grid gap-6 lg:grid-cols-3">
-        {/* Monthly Sales & Revenue */}
         <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
           <h2 className="mb-4 text-base font-bold text-foreground">
             Monthly Sales & Revenue
@@ -260,7 +265,9 @@ export default function AdminDashboardPage() {
                   <div className="h-2.5 overflow-hidden rounded-full bg-muted">
                     <div
                       className="h-full rounded-full bg-primary"
-                      style={{ width: `${Math.max(5, Math.round((row.revenue / maxRev) * 100))}%` }}
+                      style={{
+                        width: `${Math.max(5, Math.round((row.revenue / maxRev) * 100))}%`,
+                      }}
                     />
                   </div>
                 </div>
@@ -269,15 +276,14 @@ export default function AdminDashboardPage() {
           )}
         </div>
 
-        {/* User Registrations */}
         <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
-          <h2 className="mb-4 text-base font-bold text-foreground">
-            User Registrations
-          </h2>
+          <h2 className="mb-4 text-base font-bold text-foreground">User Registrations</h2>
           {loading ? (
             <p className="py-8 text-center text-sm text-muted-foreground">Loading...</p>
           ) : metrics.userRegistrations.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No registration timestamps available.</p>
+            <p className="text-sm text-muted-foreground">
+              No registration timestamps available.
+            </p>
           ) : (
             <div className="space-y-3">
               {metrics.userRegistrations.map((row) => (
@@ -289,7 +295,9 @@ export default function AdminDashboardPage() {
                   <div className="h-2.5 overflow-hidden rounded-full bg-muted">
                     <div
                       className="h-full rounded-full bg-emerald-600"
-                      style={{ width: `${Math.max(5, Math.round((row.count / maxReg) * 100))}%` }}
+                      style={{
+                        width: `${Math.max(5, Math.round((row.count / maxReg) * 100))}%`,
+                      }}
                     />
                   </div>
                 </div>
@@ -298,7 +306,6 @@ export default function AdminDashboardPage() {
           )}
         </div>
 
-        {/* Category Distribution */}
         <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
           <h2 className="mb-4 text-base font-bold text-foreground">
             Category Distribution
@@ -318,7 +325,9 @@ export default function AdminDashboardPage() {
                   <div className="h-2.5 overflow-hidden rounded-full bg-muted">
                     <div
                       className="h-full rounded-full bg-indigo-600"
-                      style={{ width: `${Math.max(5, Math.round((row.count / maxCat) * 100))}%` }}
+                      style={{
+                        width: `${Math.max(5, Math.round((row.count / maxCat) * 100))}%`,
+                      }}
                     />
                   </div>
                 </div>

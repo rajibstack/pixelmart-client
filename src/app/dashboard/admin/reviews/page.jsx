@@ -14,7 +14,10 @@ import {
   TableRow,
 } from "@/components/ui/Table";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(
+  /\/+$/,
+  ""
+);
 
 function extractList(payload, key) {
   if (Array.isArray(payload?.[key])) return payload[key];
@@ -88,7 +91,6 @@ export default function AdminReviewsPage() {
     <DashboardPageShell
       allowedRoles={["admin"]}
       loginNextPath="/dashboard/admin/reviews"
-      backHref="/dashboard/admin"
     >
       <section className="rounded-3xl border border-border bg-card p-6 shadow-xs">
         <Badge variant="secondary" className="font-mono text-[11px] uppercase">
@@ -128,7 +130,9 @@ export default function AdminReviewsPage() {
             <TableBody>
               {reviews.map((r, i) => {
                 const id = String(r._id || r.id || i);
-                const dateStr = r.createdAt ? new Date(r.createdAt).toLocaleDateString() : "-";
+                const dateStr = r.createdAt
+                  ? new Date(r.createdAt).toLocaleDateString()
+                  : "-";
                 return (
                   <TableRow key={id}>
                     <TableCell>{r.reviewerName || r.author || "Buyer"}</TableCell>

@@ -22,7 +22,15 @@ import {
   TableRow,
 } from "@/components/ui/Table";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(
+  /\/+$/,
+  ""
+);
+
+function toSafeNumber(value) {
+  const num = Number(value);
+  return Number.isFinite(num) ? num : 0;
+}
 
 function normalizePurchases(payload) {
   if (Array.isArray(payload?.purchases)) return payload.purchases;
@@ -91,7 +99,7 @@ export default function BuyerDashboardOverviewPage() {
           const pData = await purchasesRes.json().catch(() => ({}));
           const rows = normalizePurchases(pData);
           const totalSpent = rows.reduce(
-            (sum, r) => sum + Number(r?.amountNumeric ?? r?.amount ?? r?.price ?? 0),
+            (sum, r) => sum + toSafeNumber(r?.amountNumeric ?? r?.amount ?? r?.price ?? 0),
             0
           );
           setRecentPurchases(rows.slice(0, 5));
@@ -218,7 +226,7 @@ export default function BuyerDashboardOverviewPage() {
                 <Download className="h-4 w-4 text-primary" />
               </div>
               <p className="text-2xl font-extrabold text-foreground">
-                ${Number(stats.totalSpent || 0).toFixed(2)}
+                ${toSafeNumber(stats.totalSpent).toFixed(2)}
               </p>
             </div>
           </section>
@@ -261,7 +269,9 @@ export default function BuyerDashboardOverviewPage() {
                     const downloadUrl =
                       row.downloadUrl ||
                       `${API_BASE}/api/buyer/downloads/${downloadOrderId}${productParam}`;
-                    const amount = Number(row.amountNumeric ?? row.amount ?? row.price ?? 0);
+                    const amount = toSafeNumber(
+                      row.amountNumeric ?? row.amount ?? row.price ?? 0
+                    );
                     return (
                       <TableRow key={id}>
                         <TableCell className="font-semibold text-foreground">

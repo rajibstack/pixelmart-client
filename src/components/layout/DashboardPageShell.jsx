@@ -176,7 +176,7 @@ export function DashboardPageShell({
               (item.href !== "/dashboard/admin" &&
                 item.href !== "/dashboard/seller" &&
                 item.href !== "/dashboard/buyer" &&
-                pathname?.startsWith(item.href));
+                pathname?.startsWith(`${item.href}/`));
 
             return (
               <Link
