@@ -13,6 +13,8 @@ import {
   PackageOpen,
   RotateCcw,
   Heart,
+  Sparkles,
+  X,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
@@ -52,6 +54,95 @@ function getWishlistProductId(item) {
   );
 }
 
+function ProductCard({
+  product,
+  wishlistIds,
+  busyWishlistId,
+  onToggleWishlist,
+  aiReason = "",
+}) {
+  const id = String(product._id || product.id || product.slug);
+  const saved = wishlistIds.has(id);
+
+  return (
+    <article className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition hover:border-primary/40 hover:shadow-md">
+      <div className="relative aspect-[16/10] w-full overflow-hidden bg-muted">
+        <img
+          src={product.thumbnail}
+          alt={product.title}
+          className="h-full w-full object-cover transition duration-300 hover:scale-105"
+        />
+        <button
+          type="button"
+          disabled={busyWishlistId === id}
+          onClick={() => onToggleWishlist(id)}
+          aria-label={saved ? "Remove from wishlist" : "Add to wishlist"}
+          className="absolute top-3 right-3 inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-border bg-card/90 text-foreground shadow-xs backdrop-blur-xs transition hover:scale-105"
+        >
+          <Heart
+            className={`h-4 w-4 ${saved ? "fill-rose-500 text-rose-500" : ""}`}
+          />
+        </button>
+      </div>
+
+      <div className="flex flex-1 flex-col justify-between gap-4 p-5">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <Badge variant="secondary" className="text-[11px]">
+              {product.category}
+            </Badge>
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
+              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+              {Number(product.rating || 0).toFixed(1)}
+            </span>
+          </div>
+
+          <h2 className="line-clamp-1 text-base font-bold text-foreground">
+            {product.title}
+          </h2>
+
+          <p className="text-xs text-muted-foreground">
+            by {product.sellerName || "Creator"} · {product.fileType || "ZIP"}
+          </p>
+
+          {aiReason ? (
+            <p className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs leading-relaxed text-foreground">
+              <span className="font-semibold text-primary">Why AI picked this: </span>
+              {aiReason}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-border pt-3.5">
+          <div className="flex items-baseline gap-2">
+            {product.discountPrice ? (
+              <>
+                <span className="text-lg font-extrabold text-foreground">
+                  ${product.discountPrice}
+                </span>
+                <span className="text-xs text-muted-foreground line-through">
+                  ${product.price}
+                </span>
+              </>
+            ) : (
+              <span className="text-lg font-extrabold text-foreground">
+                ${product.price}
+              </span>
+            )}
+          </div>
+
+          <Link href={`/products/${product.slug || id}`}>
+            <Button variant="secondary" className="h-9 px-3 text-xs">
+              View Details
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Button>
+          </Link>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 function CatalogContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -80,6 +171,12 @@ function CatalogContent() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  // AI Recommendations state
+  const [aiOpen, setAiOpen] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState("");
+  const [aiResult, setAiResult] = useState(null);
 
   useEffect(() => {
     setSearchInput(currentQuery.q);
@@ -165,7 +262,9 @@ function CatalogContent() {
         if (!active) return;
 
         const rawList = Array.isArray(data?.products) ? data.products : [];
-        const approvedOnly = rawList.filter((item) => normalizeProductStatus(item) === "approved");
+        const approvedOnly = rawList.filter(
+          (item) => normalizeProductStatus(item) === "approved"
+        );
 
         setProducts(approvedOnly);
         setPagination({
@@ -197,6 +296,44 @@ function CatalogContent() {
     currentQuery.sort,
     currentQuery.page,
   ]);
+
+  async function handleAskAI(promptText) {
+    const prompt = String(promptText ?? searchInput ?? currentQuery.q ?? "").trim();
+    if (!prompt) {
+      setAiOpen(true);
+      setAiError("Please enter a project or UI kit prompt for AI recommendations.");
+      return;
+    }
+
+    setAiOpen(true);
+    setAiLoading(true);
+    setAiError("");
+
+    try {
+      const res = await fetch(`${API_BASE}/api/ai/recommendations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query: prompt }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data?.message || "Failed to fetch AI recommendations.");
+      }
+
+      setAiResult({
+        query: prompt,
+        source: data?.source || "gemini",
+        summary: data?.summary || "",
+        recommendations: Array.isArray(data?.recommendations) ? data.recommendations : [],
+        items: Array.isArray(data?.items) ? data.items : [],
+      });
+    } catch (err) {
+      setAiError(err?.message || "Could not load AI recommendations.");
+    } finally {
+      setAiLoading(false);
+    }
+  }
 
   async function handleToggleWishlist(productId) {
     const key = String(productId || "");
@@ -245,8 +382,18 @@ function CatalogContent() {
 
   function handleReset() {
     setSearchInput("");
+    setAiOpen(false);
+    setAiError("");
+    setAiResult(null);
     router.push("/catalog");
   }
+
+  const reasonById = new Map(
+    (aiResult?.recommendations || []).map((rec) => [
+      String(rec?.productId || ""),
+      rec?.reason || "",
+    ])
+  );
 
   return (
     <div className="flex min-h-screen flex-col bg-background text-foreground">
@@ -275,22 +422,112 @@ function CatalogContent() {
 
           <form
             onSubmit={handleSearchSubmit}
-            className="flex w-full max-w-md items-center gap-2"
+            className="flex w-full max-w-xl flex-wrap items-center gap-2 sm:flex-nowrap"
           >
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                placeholder="Search templates, UI kits, tags..."
+                placeholder="Search templates, UI kits, or ask AI..."
                 className="h-10 bg-card pl-9"
               />
             </div>
             <Button type="submit" className="h-10 px-4">
               Search
             </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => handleAskAI(searchInput)}
+              disabled={aiLoading}
+              className="h-10 gap-1.5 border border-primary/30 px-3.5"
+            >
+              <Sparkles className="h-4 w-4 text-primary" />
+              {aiLoading ? "Thinking..." : "Ask AI"}
+            </Button>
           </form>
         </section>
+
+        {aiOpen && (
+          <section className="space-y-4 rounded-3xl border border-primary/30 bg-card p-6 shadow-xs">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-primary" />
+                  <h2 className="text-lg font-bold text-foreground">
+                    AI Recommendations
+                  </h2>
+                  {aiResult?.source ? (
+                    <Badge variant="secondary" className="font-mono text-[11px]">
+                      source: {aiResult.source}
+                    </Badge>
+                  ) : null}
+                </div>
+                {aiResult?.query ? (
+                  <p className="text-xs text-muted-foreground">
+                    Prompt: &ldquo;{aiResult.query}&rdquo;
+                  </p>
+                ) : null}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setAiOpen(false)}
+                aria-label="Close AI recommendations"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-border text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {aiLoading ? (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {Array.from({ length: 3 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="h-64 animate-pulse rounded-2xl border border-border bg-muted/60"
+                  />
+                ))}
+              </div>
+            ) : aiError ? (
+              <p className="rounded-2xl border border-rose-500/30 bg-rose-500/5 p-4 text-sm text-rose-600">
+                {aiError}
+              </p>
+            ) : (
+              <>
+                {aiResult?.summary ? (
+                  <p className="rounded-2xl bg-muted/50 px-4 py-3 text-sm text-foreground">
+                    {aiResult.summary}
+                  </p>
+                ) : null}
+
+                {Array.isArray(aiResult?.items) && aiResult.items.length > 0 ? (
+                  <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+                    {aiResult.items.map((product) => {
+                      const id = String(product._id || product.id || product.slug);
+                      const reason = product.reason || reasonById.get(id) || "";
+                      return (
+                        <ProductCard
+                          key={id}
+                          product={product}
+                          wishlistIds={wishlistIds}
+                          busyWishlistId={busyWishlistId}
+                          onToggleWishlist={handleToggleWishlist}
+                          aiReason={reason}
+                        />
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    No AI product matches found for this prompt.
+                  </p>
+                )}
+              </>
+            )}
+          </section>
+        )}
 
         <section className="grid gap-6 lg:grid-cols-[260px_1fr]">
           <aside className="h-fit space-y-5 rounded-2xl border border-border bg-card p-5 shadow-xs">
@@ -437,89 +674,37 @@ function CatalogContent() {
                 <PackageOpen className="mb-3 h-10 w-10 text-muted-foreground" />
                 <h2 className="text-lg font-bold text-foreground">No matching assets</h2>
                 <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                  Try clearing your search keyword or adjusting price and rating filters.
+                  Try clearing your search keyword, adjusting filters, or asking AI for the
+                  closest match.
                 </p>
-                <Button variant="secondary" onClick={handleReset} className="mt-5 h-9 px-4">
-                  Clear Filters
-                </Button>
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                  {currentQuery.q ? (
+                    <Button
+                      onClick={() => handleAskAI(currentQuery.q)}
+                      disabled={aiLoading}
+                      className="h-9 gap-1.5 px-4"
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      Ask AI for &ldquo;{currentQuery.q}&rdquo;
+                    </Button>
+                  ) : null}
+                  <Button variant="secondary" onClick={handleReset} className="h-9 px-4">
+                    Clear Filters
+                  </Button>
+                </div>
               </div>
             ) : (
               <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
                 {products.map((product) => {
                   const id = String(product._id || product.id || product.slug);
-                  const saved = wishlistIds.has(id);
                   return (
-                    <article
+                    <ProductCard
                       key={id}
-                      className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-xs transition hover:border-primary/40 hover:shadow-md"
-                    >
-                      <div className="relative aspect-[16/10] w-full overflow-hidden bg-muted">
-                        <img
-                          src={product.thumbnail}
-                          alt={product.title}
-                          className="h-full w-full object-cover transition duration-300 hover:scale-105"
-                        />
-                        <button
-                          type="button"
-                          disabled={busyWishlistId === id}
-                          onClick={() => handleToggleWishlist(id)}
-                          aria-label={saved ? "Remove from wishlist" : "Add to wishlist"}
-                          className="absolute top-3 right-3 inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-border bg-card/90 text-foreground shadow-xs backdrop-blur-xs transition hover:scale-105"
-                        >
-                          <Heart
-                            className={`h-4 w-4 ${
-                              saved ? "fill-rose-500 text-rose-500" : ""
-                            }`}
-                          />
-                        </button>
-                      </div>
-
-                      <div className="flex flex-1 flex-col justify-between gap-4 p-5">
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <Badge variant="secondary" className="text-[11px]">
-                              {product.category}
-                            </Badge>
-                            <span className="inline-flex items-center gap-1 text-xs font-semibold text-foreground">
-                              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                              {Number(product.rating || 0).toFixed(1)}
-                            </span>
-                          </div>
-                          <h2 className="line-clamp-1 text-base font-bold text-foreground">
-                            {product.title}
-                          </h2>
-                          <p className="text-xs text-muted-foreground">
-                            by {product.sellerName || "Creator"} · {product.fileType || "ZIP"}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center justify-between border-t border-border pt-3.5">
-                          <div className="flex items-baseline gap-2">
-                            {product.discountPrice ? (
-                              <>
-                                <span className="text-lg font-extrabold text-foreground">
-                                  ${product.discountPrice}
-                                </span>
-                                <span className="text-xs text-muted-foreground line-through">
-                                  ${product.price}
-                                </span>
-                              </>
-                            ) : (
-                              <span className="text-lg font-extrabold text-foreground">
-                                ${product.price}
-                              </span>
-                            )}
-                          </div>
-
-                          <Link href={`/products/${product.slug || id}`}>
-                            <Button variant="secondary" className="h-9 px-3 text-xs">
-                              View Details
-                              <ArrowUpRight className="h-3.5 w-3.5" />
-                            </Button>
-                          </Link>
-                        </div>
-                      </div>
-                    </article>
+                      product={product}
+                      wishlistIds={wishlistIds}
+                      busyWishlistId={busyWishlistId}
+                      onToggleWishlist={handleToggleWishlist}
+                    />
                   );
                 })}
               </div>
