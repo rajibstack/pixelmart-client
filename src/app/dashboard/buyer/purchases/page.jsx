@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Download, ShoppingBag, AlertCircle } from "lucide-react";
 import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
 import { Badge } from "@/components/ui/Badge";
+import { ProductUpdatesPanel } from "@/components/buyer/ProductUpdatesPanel";
 import {
   Table,
   TableBody,
@@ -67,6 +68,9 @@ export default function BuyerPurchasesPage() {
         <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
           My Purchases
         </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Download purchased assets, check current versions, and read product release updates.
+        </p>
       </section>
 
       {error && (
@@ -75,6 +79,8 @@ export default function BuyerPurchasesPage() {
           <span>{error}</span>
         </div>
       )}
+
+      <ProductUpdatesPanel />
 
       <section className="rounded-2xl border border-border bg-card p-6 shadow-xs">
         {loading ? (
@@ -92,6 +98,7 @@ export default function BuyerPurchasesPage() {
               <TableRow>
                 <TableHead>Asset</TableHead>
                 <TableHead>Order / Date</TableHead>
+                <TableHead>Version & Updates</TableHead>
                 <TableHead>License Key</TableHead>
                 <TableHead>Amount</TableHead>
                 <TableHead className="text-right">Download</TableHead>
@@ -108,6 +115,10 @@ export default function BuyerPurchasesPage() {
                   row.downloadUrl ||
                   `${API_BASE}/api/buyer/downloads/${downloadOrderId}${productParam}`;
                 const amount = Number(row.amountNumeric ?? row.amount ?? row.price ?? 0);
+                const version = row.currentVersion || row.latestUpdate?.version || "1.0.0";
+                const updatesCount = Number(row.updatesCount || 0);
+                const latestSummary = row.latestUpdate?.summary || "";
+
                 return (
                   <TableRow key={id}>
                     <TableCell className="font-semibold text-foreground">
@@ -116,6 +127,21 @@ export default function BuyerPurchasesPage() {
                     <TableCell className="text-xs text-muted-foreground">
                       {row.orderId ? `#${String(row.orderId).slice(-8)}` : "-"}{" "}
                       {row.date ? `· ${row.date}` : ""}
+                    </TableCell>
+                    <TableCell className="max-w-xs text-xs">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant="outline">v{version}</Badge>
+                        {updatesCount > 0 && (
+                          <Badge variant="secondary">
+                            {updatesCount} {updatesCount === 1 ? "update" : "updates"}
+                          </Badge>
+                        )}
+                      </div>
+                      {latestSummary && (
+                        <p className="mt-1 line-clamp-1 text-[11px] text-muted-foreground">
+                          {latestSummary}
+                        </p>
+                      )}
                     </TableCell>
                     <TableCell className="font-mono text-xs">
                       {row.licenseKey || "PM-LICENSE"}
