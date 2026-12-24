@@ -1,10 +1,22 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { ArrowRight } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { ProductCard } from "./ProductCard";
+
+function toIdSet(source) {
+  if (!source) return new Set();
+  if (source instanceof Set) {
+    return new Set(Array.from(source, (v) => String(v)));
+  }
+  if (Array.isArray(source)) {
+    return new Set(source.map((v) => String(v)));
+  }
+  return new Set();
+}
 
 export function FeaturedProductsSection({
   products = [],
@@ -13,6 +25,38 @@ export function FeaturedProductsSection({
   onToggleWishlist,
   onAddToCart,
 }) {
+  const [liveIds, setLiveIds] = useState(() => toIdSet(wishlistIds));
+
+  useEffect(() => {
+    setLiveIds(toIdSet(wishlistIds));
+  }, [wishlistIds]);
+
+  useEffect(() => {
+    function handleWishlistUpdated(event) {
+      const detail = event?.detail;
+      if (Array.isArray(detail?.ids)) {
+        setLiveIds(toIdSet(detail.ids));
+        return;
+      }
+      if (detail?.productId !== undefined) {
+        const pid = String(detail.productId);
+        setLiveIds((prev) => {
+          const next = new Set(prev);
+          if (detail.wishlisted === false) next.delete(pid);
+          else if (detail.wishlisted === true) next.add(pid);
+          else if (next.has(pid)) next.delete(pid);
+          else next.add(pid);
+          return next;
+        });
+      }
+    }
+
+    window.addEventListener("pixelmart:wishlist-updated", handleWishlistUpdated);
+    return () => {
+      window.removeEventListener("pixelmart:wishlist-updated", handleWishlistUpdated);
+    };
+  }, []);
+
   return (
     <motion.section
       initial={{ opacity: 0, y: 20 }}
@@ -42,7 +86,7 @@ export function FeaturedProductsSection({
           {[1, 2, 3, 4, 5, 6].map((n) => (
             <div
               key={n}
-              className="h-72 rounded-2xl border border-slate-200/80 bg-slate-50 animate-pulse"
+              className="h-72 animate-pulse rounded-2xl border border-slate-200/80 bg-slate-50"
             />
           ))}
         </div>
@@ -53,12 +97,12 @@ export function FeaturedProductsSection({
       ) : (
         <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {products.slice(0, 6).map((product) => {
-            const id = String(product?._id || product?.id);
+            const id = String(product?._id || product?.id || product?.productId);
             return (
               <ProductCard
                 key={id}
                 product={product}
-                isWishlisted={wishlistIds.includes(id)}
+                isWishlisted={liveIds.has(id)}
                 onToggleWishlist={onToggleWishlist}
                 onAddToCart={onAddToCart}
               />

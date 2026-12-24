@@ -1,4 +1,5 @@
-"use client"
+"use client";
+
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -16,8 +17,10 @@ import { BecomeSellerSection } from "@/components/home/BecomeSellerSection";
 import { RoleWorkflowsSection } from "@/components/home/RoleWorkflowsSection";
 import { authClient } from "@/lib/auth-client";
 
-const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(
+  /\/+$/,
+  ""
+);
 
 const featuredCategories = [
   {
@@ -50,6 +53,21 @@ function extractArray(payload, key) {
   return [];
 }
 
+function extractWishlistIds(payload) {
+  const list =
+    payload?.data ??
+    payload?.items ??
+    payload?.wishlist ??
+    payload?.data?.items ??
+    [];
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((item) =>
+      String(item?.productId || item?.product?._id || item?.product?.id || item?._id || "")
+    )
+    .filter(Boolean);
+}
+
 export default function Home() {
   const router = useRouter();
   const [featured, setFeatured] = useState([]);
@@ -62,6 +80,7 @@ export default function Home() {
 
   const session = authClient?.useSession?.();
   const currentUser = session?.data?.user || null;
+  const currentUserId = currentUser?.id || "";
 
   function handleSearch(query) {
     const trimmed = String(query || "").trim();
@@ -122,13 +141,56 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem("pixelmart_wishlist") || "[]");
-      if (Array.isArray(saved)) setWishlistIds(saved);
-    } catch {
-      setWishlistIds([]);
+    let active = true;
+
+    async function loadWishlist() {
+      if (!currentUserId) {
+        if (active) setWishlistIds([]);
+        return;
+      }
+      try {
+        const res = await fetch(`${API_BASE}/api/wishlist`, {
+          credentials: "include",
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const json = await res.json().catch(() => ({}));
+        if (active) {
+          setWishlistIds(extractWishlistIds(json));
+        }
+      } catch {
+        if (active) setWishlistIds([]);
+      }
     }
-  }, []);
+
+    loadWishlist();
+
+    function handleWishlistUpdated(event) {
+      const detail = event?.detail;
+      if (Array.isArray(detail?.ids)) {
+        setWishlistIds(detail.ids.map(String));
+      } else if (detail?.productId !== undefined) {
+        const pid = String(detail.productId);
+        setWishlistIds((prev) => {
+          const exists = prev.includes(pid);
+          if (detail.wishlisted === true) return exists ? prev : [...prev, pid];
+          if (detail.wishlisted === false) return prev.filter((id) => id !== pid);
+          return exists ? prev.filter((id) => id !== pid) : [...prev, pid];
+        });
+      } else {
+        loadWishlist();
+      }
+    }
+
+    window.addEventListener("pixelmart:wishlist-updated", handleWishlistUpdated);
+    return () => {
+      active = false;
+      window.removeEventListener(
+        "pixelmart:wishlist-updated",
+        handleWishlistUpdated
+      );
+    };
+  }, [currentUserId]);
 
   const creators = useMemo(() => {
     const map = new Map();
@@ -177,38 +239,87 @@ export default function Home() {
     window.__pmToastTimer = window.setTimeout(() => setToastMessage(""), 2400);
   }
 
-  function handleToggleWishlist(productId) {
+  async function handleToggleWishlist(productId) {
     const id = String(productId);
-    const next = wishlistIds.includes(id)
-      ? wishlistIds.filter((item) => item !== id)
-      : [...wishlistIds, id];
-    setWishlistIds(next);
-    localStorage.setItem("pixelmart_wishlist", JSON.stringify(next));
-    window.dispatchEvent(new Event("pixelmart:wishlist-updated"));
-    notify(next.includes(id) ? "Added to wishlist" : "Removed from wishlist");
+    if (!currentUserId) {
+      notify("Please sign in to save items");
+      router.push("/login");
+      return;
+    }
+
+    try {
+      const res = await fetch(`${API_BASE}/api/wishlist/toggle`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ productId: id }),
+      });
+
+      if (res.status === 401) {
+        notify("Please sign in to save items");
+        router.push("/login");
+        return;
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        notify(data?.message || "Could not update wishlist");
+        return;
+      }
+
+      const isWishlisted = Boolean(data?.wishlisted);
+      const next = isWishlisted
+        ? wishlistIds.includes(id)
+          ? wishlistIds
+          : [...wishlistIds, id]
+        : wishlistIds.filter((item) => item !== id);
+
+      setWishlistIds(next);
+      window.dispatchEvent(
+        new CustomEvent("pixelmart:wishlist-updated", {
+          detail: {
+            productId: id,
+            wishlisted: isWishlisted,
+            ids: next,
+            count: next.length,
+          },
+        })
+      );
+      notify(isWishlisted ? "Added to wishlist" : "Removed from wishlist");
+    } catch {
+      notify("Could not update wishlist");
+    }
   }
 
-  function handleAddToCart(product) {
+  async function handleAddToCart(product) {
+    if (!currentUserId) {
+      notify("Please sign in to add items to cart");
+      router.push("/login");
+      return;
+    }
+
+    const id = String(product?._id || product?.id);
     try {
-      const current = JSON.parse(localStorage.getItem("pixelmart_cart") || "[]");
-      const id = String(product?._id || product?.id);
-      const existing = current.find((item) => String(item.id) === id);
-      const next = existing
-        ? current.map((item) =>
-            String(item.id) === id ? { ...item, qty: (item.qty || 1) + 1 } : item
-          )
-        : [
-            ...current,
-            {
-              id,
-              title: product?.title || product?.name || "Digital Asset",
-              price: Number(product?.discountPrice || product?.price || 0),
-              category: product?.category || "UI Kits",
-              qty: 1,
-            },
-          ];
-      localStorage.setItem("pixelmart_cart", JSON.stringify(next));
-      window.dispatchEvent(new Event("pixelmart:cart-updated"));
+      const res = await fetch(`${API_BASE}/api/cart`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ productId: id, quantity: 1 }),
+      });
+
+      if (res.status === 401) {
+        notify("Please sign in to add items to cart");
+        router.push("/login");
+        return;
+      }
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        notify(data?.message || "Could not update cart");
+        return;
+      }
+
+      window.dispatchEvent(new CustomEvent("pixelmart:cart-updated"));
       notify("Added to cart");
     } catch {
       notify("Could not update cart");

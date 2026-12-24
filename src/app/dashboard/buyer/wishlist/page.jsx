@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Heart, ShoppingCart, Trash2, AlertCircle } from "lucide-react";
+import { Heart, ShoppingCart, Trash2, AlertCircle, CheckCircle2 } from "lucide-react";
 import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -20,11 +20,23 @@ function extractWishlist(payload) {
   return [];
 }
 
+function getProductId(item) {
+  const product = item?.product || item;
+  return String(product?._id || product?.id || item?.productId || "");
+}
+
+function isApprovedProduct(item) {
+  const product = item?.product || item;
+  const status = String(product?.status || "Approved").toLowerCase();
+  return status === "approved";
+}
+
 export default function BuyerWishlistPage() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   function emitWishlistCount(nextCount) {
     window.dispatchEvent(
@@ -44,10 +56,13 @@ export default function BuyerWishlistPage() {
           credentials: "include",
           cache: "no-store",
         });
+        if (res.status === 401) {
+          throw new Error("Please sign in to view your wishlist.");
+        }
         if (!res.ok) throw new Error("Failed to load wishlist.");
         const data = await res.json().catch(() => ({}));
         if (active) {
-          const list = extractWishlist(data);
+          const list = extractWishlist(data).filter(isApprovedProduct);
           setItems(list);
           emitWishlistCount(list.length);
         }
@@ -67,6 +82,7 @@ export default function BuyerWishlistPage() {
     const key = String(productId);
     setBusyId(key);
     setError("");
+    setNotice("");
     try {
       const res = await fetch(`${API_BASE}/api/wishlist/toggle`, {
         method: "POST",
@@ -76,12 +92,11 @@ export default function BuyerWishlistPage() {
       });
       if (!res.ok) throw new Error("Could not remove item.");
       setItems((prev) => {
-        const next = prev.filter(
-          (it) => String(it?.productId || it?.product?._id || it?._id || it?.id) !== key
-        );
+        const next = prev.filter((it) => getProductId(it) !== key);
         emitWishlistCount(next.length);
         return next;
       });
+      setNotice("Removed from wishlist.");
     } catch (err) {
       setError(err?.message || "Remove failed.");
     } finally {
@@ -91,9 +106,10 @@ export default function BuyerWishlistPage() {
 
   async function handleMoveToCart(item) {
     const product = item?.product || item;
-    const productId = String(product?._id || product?.id || item?.productId);
+    const productId = getProductId(item);
     setBusyId(productId);
     setError("");
+    setNotice("");
     try {
       const res = await fetch(`${API_BASE}/api/cart`, {
         method: "POST",
@@ -103,6 +119,7 @@ export default function BuyerWishlistPage() {
       });
       if (!res.ok) throw new Error("Could not add to cart.");
       emitCartCount();
+      setNotice(`Added "${product?.title || "Digital Asset"}" to cart.`);
     } catch (err) {
       setError(err?.message || "Add to cart failed.");
     } finally {
@@ -124,6 +141,13 @@ export default function BuyerWishlistPage() {
           My Wishlist
         </h1>
       </section>
+
+      {notice && (
+        <div className="flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <span>{notice}</span>
+        </div>
+      )}
 
       {error && (
         <div className="flex items-center gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -148,8 +172,13 @@ export default function BuyerWishlistPage() {
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {items.map((item) => {
             const product = item?.product || item;
-            const id = String(product?._id || product?.id || item?.productId);
-            const price = Number(product?.discountPrice ?? product?.price ?? 0);
+            const id = getProductId(item);
+            const price = Number(product?.price || 0);
+            const discountPrice = Number(product?.discountPrice || 0);
+            const effectivePrice =
+              discountPrice > 0 && discountPrice < price ? discountPrice : price;
+            const slug = product?.slug || id;
+
             return (
               <article
                 key={id}
@@ -157,18 +186,29 @@ export default function BuyerWishlistPage() {
               >
                 <div>
                   {product?.thumbnail && (
-                    <img
-                      src={product.thumbnail}
-                      alt={product?.title || "Asset"}
-                      className="mb-3 h-40 w-full rounded-xl object-cover"
-                    />
+                    <Link href={`/products/${slug}`} className="block">
+                      <img
+                        src={product.thumbnail}
+                        alt={product?.title || "Asset"}
+                        className="mb-3 h-40 w-full rounded-xl object-cover"
+                      />
+                    </Link>
                   )}
-                  <h2 className="font-bold text-foreground">
-                    {product?.title || "Digital Asset"}
-                  </h2>
-                  <p className="mt-1 text-sm font-semibold text-primary">
-                    ${price.toFixed(2)}
-                  </p>
+                  <Link href={`/products/${slug}`} className="block">
+                    <h2 className="font-bold text-foreground hover:text-primary">
+                      {product?.title || "Digital Asset"}
+                    </h2>
+                  </Link>
+                  <div className="mt-1 flex items-baseline gap-2">
+                    <span className="text-sm font-semibold text-primary">
+                      ${effectivePrice.toFixed(2)}
+                    </span>
+                    {discountPrice > 0 && discountPrice < price && (
+                      <span className="text-xs text-muted-foreground line-through">
+                        ${price.toFixed(2)}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <div className="mt-4 flex gap-2">

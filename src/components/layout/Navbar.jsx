@@ -18,7 +18,10 @@ import { Input } from "@/components/ui/Input";
 import { authClient } from "@/lib/auth-client";
 import { getDashboardNavItems } from "@/lib/dashboard-nav";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(
+  /\/+$/,
+  ""
+);
 
 const navLinks = [
   { href: "/catalog", label: "Catalog" },
@@ -100,6 +103,7 @@ export function Navbar({
   }, [pathname]);
 
   const activeUser = sessionUser || user;
+  const activeUserId = activeUser?.id || user?.id || "";
   const activeRole = String(activeUser?.role || "buyer").toLowerCase();
   const showCommerceActions = activeRole !== "admin";
 
@@ -185,9 +189,15 @@ export function Navbar({
     }
 
     function handleWishlistUpdated(event) {
-      const nextCount = event?.detail?.count;
-      if (typeof nextCount === "number") {
-        setLiveWishlistCount(nextCount);
+      const detail = event?.detail;
+      if (typeof detail?.count === "number") {
+        setLiveWishlistCount(detail.count);
+      } else if (Array.isArray(detail?.ids)) {
+        setLiveWishlistCount(detail.ids.length);
+      } else if (typeof detail?.wishlisted === "boolean") {
+        setLiveWishlistCount((prev) =>
+          Math.max(0, prev + (detail.wishlisted ? 1 : -1))
+        );
       } else {
         syncSessionAndCounts();
       }
@@ -203,7 +213,7 @@ export function Navbar({
         handleWishlistUpdated
       );
     };
-  }, [pathname, user]);
+  }, [pathname, activeUserId]);
 
   function clearCloseTimer() {
     if (closeTimerRef.current) {
