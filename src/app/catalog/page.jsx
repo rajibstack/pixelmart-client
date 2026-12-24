@@ -167,12 +167,12 @@ function CatalogContent() {
   const [pagination, setPagination] = useState({
     total: 0,
     page: 1,
+    pageSize: 6,
     totalPages: 1,
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // AI Recommendations state
   const [aiOpen, setAiOpen] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState("");
@@ -270,12 +270,13 @@ function CatalogContent() {
         setPagination({
           total: typeof data?.total === "number" ? data.total : approvedOnly.length,
           page: data?.page ?? Number(currentQuery.page),
+          pageSize: data?.pageSize ?? data?.pagination?.pageSize ?? 6,
           totalPages: data?.totalPages ?? 1,
         });
       } catch (err) {
         if (!active) return;
         setProducts([]);
-        setPagination({ total: 0, page: 1, totalPages: 1 });
+        setPagination({ total: 0, page: 1, pageSize: 6, totalPages: 1 });
         setError(err?.message || "Could not load catalog products.");
       } finally {
         if (active) setLoading(false);
@@ -630,7 +631,8 @@ function CatalogContent() {
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3">
               <p className="text-xs text-muted-foreground">
                 Page <span className="font-semibold text-foreground">{pagination.page}</span> of{" "}
-                <span className="font-semibold text-foreground">{pagination.totalPages}</span>
+                <span className="font-semibold text-foreground">{pagination.totalPages}</span>{" "}
+                · <span className="font-mono">{pagination.pageSize}</span> per page
               </p>
 
               <div className="flex items-center gap-2">
@@ -711,7 +713,7 @@ function CatalogContent() {
             )}
 
             {pagination.totalPages > 1 && (
-              <div className="flex items-center justify-center gap-2 pt-2">
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
                 <Button
                   variant="secondary"
                   disabled={pagination.page <= 1}
@@ -723,9 +725,25 @@ function CatalogContent() {
                   <ChevronLeft className="h-4 w-4" />
                   Prev
                 </Button>
-                <span className="px-3 font-mono text-xs text-muted-foreground">
-                  {pagination.page} / {pagination.totalPages}
-                </span>
+
+                {Array.from({ length: pagination.totalPages }, (_, i) => i + 1).map(
+                  (pageNum) => {
+                    const isActive = pageNum === pagination.page;
+                    return (
+                      <Button
+                        key={pageNum}
+                        type="button"
+                        variant={isActive ? "default" : "secondary"}
+                        onClick={() => updateQuery({ page: String(pageNum) })}
+                        aria-current={isActive ? "page" : undefined}
+                        className="h-9 min-w-9 px-3 font-mono text-xs"
+                      >
+                        {pageNum}
+                      </Button>
+                    );
+                  }
+                )}
+
                 <Button
                   variant="secondary"
                   disabled={pagination.page >= pagination.totalPages}
