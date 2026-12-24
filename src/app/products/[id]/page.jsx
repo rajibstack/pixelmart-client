@@ -23,6 +23,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
+import { VerifiedSellerBadge } from "@/components/ui/VerifiedSellerBadge";
 import { authClient } from "@/lib/auth-client";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
@@ -333,7 +334,8 @@ function ProductDetailsContent() {
         return;
       }
 
-      const nextReview = data?.review ||
+      const nextReview =
+        data?.review ||
         data?.data || {
           _id: editingReviewId || `rev-${Date.now()}`,
           author: user.name || "Verified Buyer",
@@ -420,6 +422,11 @@ function ProductDetailsContent() {
   const discountAmount = Math.max(0, regularPrice - finalPrice);
   const isOwnerSeller =
     Boolean(user?.id) && String(product.sellerId || "") === String(user.id);
+  const isVerifiedSeller = Boolean(
+    product.isVerifiedSeller ||
+      product.seller?.isVerifiedSeller ||
+      product.sellerVerificationStatus === "verified"
+  );
 
   const gallery = [
     ...(product.thumbnail ? [product.thumbnail] : []),
@@ -533,7 +540,7 @@ function ProductDetailsContent() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2 rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-sm">
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border bg-muted/40 px-3.5 py-2.5 text-sm">
               <User className="h-4 w-4 text-primary" />
               <span className="text-muted-foreground">Created by</span>
               <Link
@@ -542,6 +549,7 @@ function ProductDetailsContent() {
               >
                 {product.sellerName || "Creator"}
               </Link>
+              <VerifiedSellerBadge verified={isVerifiedSeller} />
             </div>
 
             <div className="space-y-2 rounded-2xl border border-border bg-muted/30 p-4 text-sm">

@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { Heart, ShoppingBag, Star, GitCompareArrows } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
+import { VerifiedSellerBadge } from "@/components/ui/VerifiedSellerBadge";
 import { getCompareIds, toggleCompareId } from "@/lib/compare";
 
 export function ProductCard({
@@ -23,6 +24,11 @@ export function ProductCard({
   const rating = Number(product?.averageRating ?? product?.rating ?? 0);
   const sellerName =
     product?.sellerName || product?.seller?.name || "Verified Creator";
+  const isVerifiedSeller = Boolean(
+    product?.isVerifiedSeller ||
+      product?.seller?.isVerifiedSeller ||
+      product?.sellerVerificationStatus === "verified"
+  );
 
   const [isCompared, setIsCompared] = useState(false);
 
@@ -135,9 +141,12 @@ export function ProductCard({
           {product?.title || product?.name || "Untitled Asset"}
         </Link>
 
-        <div className="flex items-center justify-between text-xs text-slate-500">
-          <span className="truncate">By {sellerName}</span>
-          <span className="inline-flex items-center gap-1 font-medium text-slate-700">
+        <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate">By {sellerName}</span>
+            <VerifiedSellerBadge verified={isVerifiedSeller} />
+          </div>
+          <span className="inline-flex shrink-0 items-center gap-1 font-medium text-slate-700">
             <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
             {rating > 0 ? rating.toFixed(1) : "New"}
           </span>

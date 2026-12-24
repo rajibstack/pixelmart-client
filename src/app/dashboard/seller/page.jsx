@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Package,
@@ -13,10 +13,14 @@ import {
   Plus,
   ArrowUpRight,
   AlertCircle,
+  ShieldCheck,
+  Send,
 } from "lucide-react";
 import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
+import { Input } from "@/components/ui/Input";
+import { VerifiedSellerBadge } from "@/components/ui/VerifiedSellerBadge";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(
   /\/+$/,
@@ -43,6 +47,50 @@ export default function SellerDashboardOverviewPage() {
   const [dashboardPayload, setDashboardPayload] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [verificationState, setVerificationState] = useState({
+    status: "unverified",
+    isVerifiedSeller: false,
+    verification: null,
+  });
+  const [verifyForm, setVerifyForm] = useState({
+    legalName: "",
+    storeName: "",
+    portfolioUrl: "",
+    documentRef: "",
+    notes: "",
+  });
+  const [verifySubmitting, setVerifySubmitting] = useState(false);
+  const [verifyNotice, setVerifyNotice] = useState("");
+  const [verifyError, setVerifyError] = useState("");
+
+  const loadVerification = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/seller-verifications/me`, {
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const json = await res.json().catch(() => ({}));
+      const data = json?.data || {};
+      setVerificationState({
+        status: data.status || data.verification?.status || "unverified",
+        isVerifiedSeller: Boolean(data.isVerifiedSeller),
+        verification: data.verification || null,
+      });
+      if (data.verification) {
+        setVerifyForm({
+          legalName: data.verification.legalName || "",
+          storeName: data.verification.storeName || "",
+          portfolioUrl: data.verification.portfolioUrl || "",
+          documentRef: data.verification.documentRef || "",
+          notes: data.verification.notes || "",
+        });
+      }
+    } catch {
+      // Ignore optional verification fetch error
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -85,6 +133,8 @@ export default function SellerDashboardOverviewPage() {
           const sJson = await salesRes.json().catch(() => ({}));
           setSales(extractSales(sJson));
         }
+
+        await loadVerification();
       } catch (err) {
         if (active) setError(err?.message || "Could not load seller overview.");
       } finally {
@@ -96,7 +146,44 @@ export default function SellerDashboardOverviewPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [loadVerification]);
+
+  async function handleVerificationSubmit(e) {
+    e.preventDefault();
+    setVerifyError("");
+    setVerifyNotice("");
+
+    if (
+      !verifyForm.legalName.trim() ||
+      !verifyForm.storeName.trim() ||
+      !verifyForm.documentRef.trim()
+    ) {
+      setVerifyError("Legal name, store name, and document reference are required.");
+      return;
+    }
+
+    setVerifySubmitting(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/seller-verifications/submit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify(verifyForm),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.message || "Failed to submit verification.");
+      }
+      setVerifyNotice(
+        json?.message || "Verification request submitted for admin review."
+      );
+      await loadVerification();
+    } catch (err) {
+      setVerifyError(err?.message || "Submission failed.");
+    } finally {
+      setVerifySubmitting(false);
+    }
+  }
 
   const metrics = useMemo(() => {
     const normalizeStatus = (s) => String(s || "Pending").toLowerCase();
@@ -219,9 +306,12 @@ export default function SellerDashboardOverviewPage() {
         <>
           <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-border bg-card p-6 shadow-xs">
             <div>
-              <Badge variant="secondary" className="font-mono text-[11px] uppercase">
-                Creator Studio
-              </Badge>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="secondary" className="font-mono text-[11px] uppercase">
+                  Creator Studio
+                </Badge>
+                <VerifiedSellerBadge verified={verificationState.isVerifiedSeller} />
+              </div>
               <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
                 Welcome back,{" "}
                 <span className="bg-[image:var(--brand-gradient)] bg-clip-text text-transparent">
@@ -429,6 +519,154 @@ export default function SellerDashboardOverviewPage() {
                 </ul>
               )}
             </div>
+          </section>
+
+          <section className="rounded-2xl border border-border bg-card p-6 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <ShieldCheck className="h-5 w-5 text-primary" />
+                <div>
+                  <h2 className="text-lg font-bold text-foreground">
+                    Seller Verification
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Submit your identity, store, and portfolio details to earn the Verified Seller badge.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <VerifiedSellerBadge verified={verificationState.isVerifiedSeller} />
+                <Badge
+                  variant={
+                    verificationState.status === "verified"
+                      ? "default"
+                      : verificationState.status === "rejected"
+                        ? "destructive"
+                        : "secondary"
+                  }
+                  className="capitalize"
+                >
+                  {verificationState.status}
+                </Badge>
+              </div>
+            </div>
+
+            {verificationState.status === "rejected" &&
+              verificationState.verification?.rejectionReason && (
+                <div className="mt-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive">
+                  <strong>Rejection reason:</strong>{" "}
+                  {verificationState.verification.rejectionReason}
+                </div>
+              )}
+
+            {verifyError && (
+              <div className="mt-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive">
+                {verifyError}
+              </div>
+            )}
+
+            {verifyNotice && (
+              <div className="mt-4 rounded-xl border border-primary/30 bg-accent px-4 py-3 text-xs text-foreground">
+                {verifyNotice}
+              </div>
+            )}
+
+            <form
+              onSubmit={handleVerificationSubmit}
+              className="mt-5 grid gap-4 sm:grid-cols-2"
+            >
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                  Legal Name *
+                </label>
+                <Input
+                  value={verifyForm.legalName}
+                  onChange={(e) =>
+                    setVerifyForm((prev) => ({ ...prev, legalName: e.target.value }))
+                  }
+                  placeholder="Full legal name"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                  Store Name *
+                </label>
+                <Input
+                  value={verifyForm.storeName}
+                  onChange={(e) =>
+                    setVerifyForm((prev) => ({ ...prev, storeName: e.target.value }))
+                  }
+                  placeholder="PixelMart Studio"
+                  required
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                  Portfolio / Website URL
+                </label>
+                <Input
+                  type="url"
+                  value={verifyForm.portfolioUrl}
+                  onChange={(e) =>
+                    setVerifyForm((prev) => ({
+                      ...prev,
+                      portfolioUrl: e.target.value,
+                    }))
+                  }
+                  placeholder="https://example.com"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                  ID / Business Document Reference *
+                </label>
+                <Input
+                  value={verifyForm.documentRef}
+                  onChange={(e) =>
+                    setVerifyForm((prev) => ({
+                      ...prev,
+                      documentRef: e.target.value,
+                    }))
+                  }
+                  placeholder="NID / TIN / Trade License ID"
+                  required
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+                  Additional Notes
+                </label>
+                <textarea
+                  rows={3}
+                  value={verifyForm.notes}
+                  onChange={(e) =>
+                    setVerifyForm((prev) => ({ ...prev, notes: e.target.value }))
+                  }
+                  placeholder="Briefly describe your digital assets or prior marketplace track record..."
+                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                />
+              </div>
+
+              <div className="flex justify-end sm:col-span-2">
+                <Button
+                  type="submit"
+                  disabled={verifySubmitting}
+                  className="h-10 gap-2 px-5 text-xs"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  {verifySubmitting
+                    ? "Submitting..."
+                    : verificationState.status === "rejected"
+                      ? "Resubmit Verification"
+                      : "Submit Verification"}
+                </Button>
+              </div>
+            </form>
           </section>
         </>
       )}
