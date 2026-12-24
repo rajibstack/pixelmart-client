@@ -10,11 +10,13 @@ import {
   Package,
   Clock,
   DollarSign,
+  TicketPercent,
   ArrowUpRight,
   AlertCircle,
 } from "lucide-react";
 import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(
   /\/+$/,
@@ -199,19 +201,29 @@ export default function AdminDashboardPage() {
       loginNextPath="/dashboard/admin"
       loadingText="Verifying admin privileges..."
     >
-      <section className="rounded-3xl border border-border bg-card p-6 shadow-xs">
-        <Badge variant="secondary" className="font-mono text-[11px] uppercase">
-          Admin Control Center
-        </Badge>
-        <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
-          Platform{" "}
-          <span className="bg-[image:var(--brand-gradient)] bg-clip-text text-transparent">
-            Analytics & Governance
-          </span>
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Live metrics computed from users, seller applications, products, orders, and payments.
-        </p>
+      <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-border bg-card p-6 shadow-xs">
+        <div>
+          <Badge variant="secondary" className="font-mono text-[11px] uppercase">
+            Admin Control Center
+          </Badge>
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+            Platform{" "}
+            <span className="bg-[image:var(--brand-gradient)] bg-clip-text text-transparent">
+              Analytics & Governance
+            </span>
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Live metrics computed from users, seller applications, products, orders, and payments.
+          </p>
+        </div>
+
+        <Link href="/dashboard/admin/coupons">
+          <Button variant="secondary" className="h-10 gap-2 rounded-xl px-4">
+            <TicketPercent className="h-4 w-4 text-primary" />
+            <span>Manage Coupons</span>
+            <ArrowUpRight className="h-4 w-4" />
+          </Button>
+        </Link>
       </section>
 
       {error && (
@@ -221,22 +233,22 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {kpis.map((card) => {
           const Icon = card.icon;
           return (
             <Link
               key={card.label}
               href={card.href}
-              className="group rounded-2xl border border-border bg-card p-4 shadow-xs transition hover:border-primary"
+              className="group rounded-2xl border border-border bg-card p-5 shadow-xs transition hover:border-primary"
             >
-              <div className="flex items-center justify-between pb-2">
+              <div className="flex items-center justify-between pb-2.5">
                 <span className="text-xs font-medium text-muted-foreground">{card.label}</span>
-                <Icon className="h-4 w-4 text-primary" />
+                <Icon className="h-4 w-4 shrink-0 text-primary" />
               </div>
-              <div className="flex items-end justify-between">
-                <p className="text-xl font-extrabold text-foreground">{card.value}</p>
-                <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary" />
+              <div className="flex items-end justify-between gap-2">
+                <p className="truncate text-2xl font-extrabold text-foreground">{card.value}</p>
+                <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground transition group-hover:text-primary" />
               </div>
             </Link>
           );
