@@ -1,16 +1,20 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Heart, ShoppingBag, Star } from "lucide-react";
+import { Heart, ShoppingBag, Star, GitCompareArrows } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
+import { getCompareIds, toggleCompareId } from "@/lib/compare";
 
 export function ProductCard({
   product,
   isWishlisted,
   onToggleWishlist,
   onAddToCart,
+  onCompareChange,
+  onCompareLimit,
 }) {
   const id = String(product?._id || product?.id);
   const price = Number(product?.price || 0);
@@ -19,6 +23,37 @@ export function ProductCard({
   const rating = Number(product?.averageRating ?? product?.rating ?? 0);
   const sellerName =
     product?.sellerName || product?.seller?.name || "Verified Creator";
+
+  const [isCompared, setIsCompared] = useState(false);
+
+  useEffect(() => {
+    setIsCompared(getCompareIds().includes(id));
+
+    function handleCompareUpdated(event) {
+      const ids = Array.isArray(event?.detail?.ids)
+        ? event.detail.ids.map(String)
+        : getCompareIds();
+      setIsCompared(ids.includes(id));
+    }
+
+    window.addEventListener("pixelmart:compare-updated", handleCompareUpdated);
+    return () => {
+      window.removeEventListener(
+        "pixelmart:compare-updated",
+        handleCompareUpdated
+      );
+    };
+  }, [id]);
+
+  function handleCompareClick() {
+    const result = toggleCompareId(id);
+    if (result.limitReached) {
+      onCompareLimit?.("You can compare up to 3 products at a time.");
+      return;
+    }
+    setIsCompared(result.added);
+    onCompareChange?.(result);
+  }
 
   return (
     <motion.article
@@ -40,20 +75,37 @@ export function ProductCard({
             </div>
           )}
 
-          {onToggleWishlist ? (
+          <div className="absolute right-2.5 top-2.5 flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => onToggleWishlist(id)}
-              aria-label="Toggle wishlist"
-              className="absolute right-2.5 top-2.5 rounded-full border border-slate-200/80 bg-white/95 p-2 text-slate-700 shadow-sm transition hover:text-rose-600 cursor-pointer"
+              onClick={handleCompareClick}
+              aria-label="Toggle compare"
+              aria-pressed={isCompared}
+              title={isCompared ? "Remove from compare" : "Add to compare"}
+              className={`cursor-pointer rounded-full border p-2 shadow-sm transition ${
+                isCompared
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-slate-200/80 bg-white/95 text-slate-700 hover:text-primary"
+              }`}
             >
-              <Heart
-                className={`h-4 w-4 ${
-                  isWishlisted ? "fill-rose-600 text-rose-600" : ""
-                }`}
-              />
+              <GitCompareArrows className="h-4 w-4" />
             </button>
-          ) : null}
+
+            {onToggleWishlist ? (
+              <button
+                type="button"
+                onClick={() => onToggleWishlist(id)}
+                aria-label="Toggle wishlist"
+                className="cursor-pointer rounded-full border border-slate-200/80 bg-white/95 p-2 text-slate-700 shadow-sm transition hover:text-rose-600"
+              >
+                <Heart
+                  className={`h-4 w-4 ${
+                    isWishlisted ? "fill-rose-600 text-rose-600" : ""
+                  }`}
+                />
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <div className="flex items-center justify-between gap-2">
@@ -78,7 +130,7 @@ export function ProductCard({
 
         <Link
           href={`/products/${id}`}
-          className="block text-base font-semibold text-slate-900 hover:underline line-clamp-1"
+          className="line-clamp-1 block text-base font-semibold text-slate-900 hover:underline"
         >
           {product?.title || product?.name || "Untitled Asset"}
         </Link>
@@ -101,7 +153,7 @@ export function ProductCard({
         {onAddToCart ? (
           <Button
             variant="secondary"
-            className="py-2 px-3 text-xs"
+            className="px-3 py-2 text-xs"
             onClick={() => onAddToCart(product)}
             aria-label="Add to cart"
           >

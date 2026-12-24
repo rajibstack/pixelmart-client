@@ -7,6 +7,7 @@ import {
   Search,
   ShoppingCart,
   Heart,
+  GitCompareArrows,
   ChevronDown,
   Menu,
   X,
@@ -17,6 +18,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { authClient } from "@/lib/auth-client";
 import { getDashboardNavItems } from "@/lib/dashboard-nav";
+import { getCompareIds } from "@/lib/compare";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(
   /\/+$/,
@@ -62,6 +64,7 @@ export function Navbar({
   const [sessionUser, setSessionUser] = useState(user);
   const [liveCartCount, setLiveCartCount] = useState(cartCount);
   const [liveWishlistCount, setLiveWishlistCount] = useState(wishlistCount);
+  const [liveCompareCount, setLiveCompareCount] = useState(0);
 
   useEffect(() => {
     setSessionUser(user);
@@ -78,6 +81,29 @@ export function Navbar({
   useEffect(() => {
     setLiveWishlistCount(wishlistCount);
   }, [wishlistCount]);
+
+  useEffect(() => {
+    setLiveCompareCount(getCompareIds().length);
+
+    function handleCompareUpdated(event) {
+      const nextCount = event?.detail?.count;
+      if (typeof nextCount === "number") {
+        setLiveCompareCount(nextCount);
+      } else if (Array.isArray(event?.detail?.ids)) {
+        setLiveCompareCount(event.detail.ids.length);
+      } else {
+        setLiveCompareCount(getCompareIds().length);
+      }
+    }
+
+    window.addEventListener("pixelmart:compare-updated", handleCompareUpdated);
+    return () => {
+      window.removeEventListener(
+        "pixelmart:compare-updated",
+        handleCompareUpdated
+      );
+    };
+  }, [pathname]);
 
   useEffect(() => {
     function handleOutsideClick(e) {
@@ -310,6 +336,19 @@ export function Navbar({
         <div className="flex items-center gap-1.5 sm:gap-2">
           {showCommerceActions && (
             <>
+              <Link
+                href="/compare"
+                aria-label="Compare products"
+                className="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-transparent text-muted-foreground transition-colors hover:border-border hover:bg-muted hover:text-foreground"
+              >
+                <GitCompareArrows className="h-4 w-4" />
+                {liveCompareCount > 0 && (
+                  <span className="absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-amber-500 px-1 font-mono text-[10px] font-bold text-white">
+                    {liveCompareCount}
+                  </span>
+                )}
+              </Link>
+
               <Link
                 href="/dashboard/buyer/wishlist"
                 aria-label="Wishlist"
