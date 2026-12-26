@@ -1,36 +1,61 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# PixelMart — Digital Products Marketplace (Client)
 
-## Getting Started
+Next.js (App Router) frontend for **PixelMart**, a multi-vendor digital product marketplace supporting UI Kits, Templates, Source Code, Graphics, Icons, and E-Books with Better Auth session handling, role-based dashboard routing, and AI-assisted catalog discovery.
 
-First, run the development server:
+## Live Deployment
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+- **Frontend:** `https://pixelmart-client-olive.vercel.app`
+- **Backend API:** `https://pixelmart-sarver.vercel.app`
+
+## Key Features & Updates
+
+- **Authentication Client (`src/lib/auth-client.js`):** Configured with `better-auth/react`, normalized `baseURL` (stripping trailing slashes and `/api`), and `fetchOptions: { credentials: "include" }`.
+- **Shared API Helper (`src/lib/api.js`):** `apiFetch` wrapper with normalized paths, JSON error parsing, and `credentials: "include"`.
+- **Role-Based Dashboard Entry (`src/app/dashboard/page.jsx`):** Resolves Better Auth session (`authClient.getSession()`) and redirects users to `/dashboard/admin`, `/dashboard/seller`, or `/dashboard/buyer` (or `/login?next=/dashboard` when unauthenticated).
+- **Categories Page (`src/app/categories/page.jsx`):** Displays the 6 core marketplace categories (**UI Kits**, **Templates**, **Source Code**, **Graphics**, **Icons**, **E-Books**), dynamically merges live product counts from `/api/products` (and `/api/categories` when available), supports search/featured filtering/sorting, and includes a sticky header and home-matched footer.
+- **Catalog Page (`src/app/catalog/page.jsx`):** Filterable and paginated approved asset catalog with wishlist toggling, AI recommendations (`/api/ai/recommendations`), and unified footer.
+- **Creator Landing Page (`src/app/sell/page.jsx`):** Dedicated creator onboarding page with revenue/licensing highlights, workflow steps, category links, FAQ, session-aware CTA routing, and unified footer.
+- **Assignment Scope Note:** Forgot-password and email-verification flows are intentionally excluded per assignment requirements.
+
+## Project Structure (Key Files)
+
+```text
+src/
+├── app/
+│   ├── catalog/page.jsx
+│   ├── categories/page.jsx
+│   ├── dashboard/page.jsx
+│   ├── login/page.jsx
+│   └── sell/page.jsx
+└── lib/
+    ├── api.js
+    └── auth-client.js
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Environment Variables
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+Create `.env.local` for local development and configure the same variables in Vercel (**Settings -> Environment Variables**):
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```env
+NEXT_PUBLIC_API_URL=http://localhost:5000
+```
 
-## Learn More
+For production on Vercel:
 
-To learn more about Next.js, take a look at the following resources:
+```env
+NEXT_PUBLIC_API_URL=https://pixelmart-sarver.vercel.app
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Local Development
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm install
+npm run dev
+```
 
-## Deploy on Vercel
+Open `http://localhost:3000`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Deployment & Cookie Notes
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Always **Redeploy** on Vercel after updating `NEXT_PUBLIC_API_URL`.
+- Because frontend (`*.vercel.app`) and backend (`*.vercel.app`) are cross-origin domains, strict browser privacy modes or Incognito windows may block third-party cookies unless a same-origin `/api/auth` proxy/rewrite or custom domain is used.
