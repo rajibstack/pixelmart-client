@@ -65,6 +65,7 @@ export function Navbar({
   const [liveCartCount, setLiveCartCount] = useState(cartCount);
   const [liveWishlistCount, setLiveWishlistCount] = useState(wishlistCount);
   const [liveCompareCount, setLiveCompareCount] = useState(0);
+  const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
     setSessionUser(user);
@@ -81,6 +82,15 @@ export function Navbar({
   useEffect(() => {
     setLiveWishlistCount(wishlistCount);
   }, [wishlistCount]);
+
+  useEffect(() => {
+    function handleScroll() {
+      setScrolled(window.scrollY > 8);
+    }
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, []);
 
   useEffect(() => {
     setLiveCompareCount(getCompareIds().length);
@@ -291,7 +301,11 @@ export function Navbar({
   const initials = getInitials(activeUser?.name || activeUser?.email);
 
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-border bg-background/90 backdrop-blur-md">
+    <header
+      className={`sticky top-0 z-50 w-full border-b border-border bg-background/90 backdrop-blur-md supports-[backdrop-filter]:bg-background/80 transition-shadow ${
+        scrolled ? "shadow-sm" : ""
+      }`}
+    >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-7">
           <Logo />
