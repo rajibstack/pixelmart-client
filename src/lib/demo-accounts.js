@@ -1,0 +1,32 @@
+export const DEMO_ACCOUNTS = [
+  {
+    id: "admin",
+    name: "Admin PixelMart",
+    role: "admin",
+    badge: "Admin",
+    email: "admin@pixelmart.dev",
+    password: "DemoPassword123!",
+    redirectTo: "/dashboard/admin",
+    note: "Moderation, users, payouts",
+  },
+  {
+    id: "seller",
+    name: "Nadia Seller",
+    role: "seller",
+    badge: "Seller",
+    email: "seller@pixelmart.dev",
+    password: "DemoPassword123!",
+    redirectTo: "/dashboard/seller",
+    note: "Publish assets, coupons, sales",
+  },
+  {
+    id: "buyer",
+    name: "Arif Buyer",
+    role: "buyer",
+    badge: "Buyer",
+    email: "buyer@pixelmart.dev",
+    password: "DemoPassword123!",
+    redirectTo: "/dashboard/buyer",
+    note: "Catalog, wishlist, orders",
+  },
+];
