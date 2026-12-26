@@ -12,10 +12,13 @@ import {
   Menu,
   X,
   LogOut,
+  Sun,
+  Moon,
 } from "lucide-react";
 import { Logo } from "@/components/layout/Logo";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { useTheme } from "@/components/providers/ThemeProvider";
 import { authClient } from "@/lib/auth-client";
 import { getDashboardNavItems } from "@/lib/dashboard-nav";
 import { getCompareIds } from "@/lib/compare";
@@ -54,6 +57,7 @@ export function Navbar({
   const router = useRouter();
   const menuRef = useRef(null);
   const closeTimerRef = useRef(null);
+  const { theme, toggleTheme } = useTheme();
 
   const isDashboard = variant === "dashboard";
 
@@ -299,6 +303,7 @@ export function Navbar({
   const roleItems = useMemo(() => getDashboardNavItems(activeRole), [activeRole]);
   const avatarSrc = !imgError && activeUser?.image ? activeUser.image : "";
   const initials = getInitials(activeUser?.name || activeUser?.email);
+  const isDark = theme === "dark";
 
   return (
     <header
@@ -348,6 +353,20 @@ export function Navbar({
         )}
 
         <div className="flex items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
+            title={isDark ? "Light mode" : "Dark mode"}
+            className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-border bg-card text-muted-foreground transition-colors hover:border-primary/40 hover:bg-muted hover:text-foreground"
+          >
+            {isDark ? (
+              <Sun className="h-4 w-4 text-amber-400" />
+            ) : (
+              <Moon className="h-4 w-4" />
+            )}
+          </button>
+
           {showCommerceActions && (
             <>
               <Link

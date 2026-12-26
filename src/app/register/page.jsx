@@ -13,7 +13,8 @@ import {
   AlertCircle,
   ShieldCheck,
 } from "lucide-react";
-import { Logo } from "@/components/layout/Logo";
+import { Navbar } from "@/components/layout/Navbar";
+import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { authClient } from "@/lib/auth-client";
@@ -26,8 +27,10 @@ const highlights = [
 
 function validatePassword(value) {
   if (value.length < 6) return "Password must be at least 6 characters.";
-  if (!/[A-Z]/.test(value)) return "Password must include at least one uppercase letter.";
-  if (!/[a-z]/.test(value)) return "Password must include at least one lowercase letter.";
+  if (!/[A-Z]/.test(value))
+    return "Password must include at least one uppercase letter.";
+  if (!/[a-z]/.test(value))
+    return "Password must include at least one lowercase letter.";
   return "";
 }
 
@@ -113,7 +116,9 @@ function RegisterContent() {
       }
 
       setSuccess("Account created with Buyer role. Redirecting...");
-      router.replace(nextPath.startsWith("/dashboard/") ? "/dashboard/buyer" : nextPath);
+      router.replace(
+        nextPath.startsWith("/dashboard/") ? "/dashboard/buyer" : nextPath,
+      );
     } catch (err) {
       setError(err?.message || "Registration failed. Please try again.");
     } finally {
@@ -141,22 +146,8 @@ function RegisterContent() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-muted/30 text-foreground">
-      <header className="border-b border-border bg-background/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Logo />
-          <div className="flex items-center gap-3 text-sm">
-            <span className="hidden text-muted-foreground sm:inline">
-              Already have an account?
-            </span>
-            <Link href="/login">
-              <Button variant="secondary" className="h-9 px-4">
-                Sign in
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </header>
+    <div className="flex min-h-screen flex-col overflow-x-clip bg-muted/30 text-foreground">
+      <Navbar />
 
       <main className="mx-auto flex w-full max-w-2xl flex-1 items-center px-4 py-10 sm:px-6">
         <section className="w-full overflow-hidden rounded-3xl border border-border bg-card shadow-sm">
@@ -212,6 +203,7 @@ function RegisterContent() {
                   <Input
                     id="register-name"
                     type="text"
+                    autoComplete="name"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -233,6 +225,7 @@ function RegisterContent() {
                   <Input
                     id="register-email"
                     type="email"
+                    autoComplete="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
@@ -287,6 +280,7 @@ function RegisterContent() {
                     <Input
                       id="register-password"
                       type="password"
+                      autoComplete="new-password"
                       required
                       minLength={6}
                       value={password}
@@ -309,6 +303,7 @@ function RegisterContent() {
                     <Input
                       id="register-confirm"
                       type="password"
+                      autoComplete="new-password"
                       required
                       minLength={6}
                       value={confirmPassword}
@@ -398,6 +393,8 @@ function RegisterContent() {
           </div>
         </section>
       </main>
+
+      <Footer />
     </div>
   );
 }

@@ -142,7 +142,9 @@ export function Footer() {
         </div>
 
         <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-border pt-6 text-xs text-muted-foreground sm:flex-row">
-          <p>&copy; {currentYear} PixelMart. All rights reserved.</p>
+          <p suppressHydrationWarning>
+            &copy; {currentYear} PixelMart. All rights reserved.
+          </p>
           <div className="flex items-center gap-4">
             <Link href="/privacy-policy" className="hover:text-foreground">
               Privacy

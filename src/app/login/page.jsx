@@ -12,7 +12,8 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import { Logo } from "@/components/layout/Logo";
+import { Navbar } from "@/components/layout/Navbar";
+import { Footer } from "@/components/layout/Footer";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
@@ -159,25 +160,10 @@ function LoginContent() {
 
   return (
     <div className="flex min-h-screen flex-col overflow-x-clip bg-muted/30 text-foreground">
-      <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Logo />
-          <div className="flex items-center gap-3 text-sm">
-            <span className="hidden text-muted-foreground sm:inline">
-              New to PixelMart?
-            </span>
-            <Link href="/register">
-              <Button variant="secondary" className="h-9 px-4">
-                Create account
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </header>
+      <Navbar />
 
       <main className="mx-auto flex w-full max-w-6xl flex-1 items-center px-4 py-10 sm:px-6">
         <div className="grid w-full gap-6 lg:grid-cols-12 lg:items-start">
-          {/* Left: Login Form */}
           <section className="w-full overflow-hidden rounded-3xl border border-border bg-card shadow-sm lg:col-span-7">
             <div className="p-6 sm:p-8">
               <div className="mb-6 flex flex-col items-start gap-2.5">
@@ -340,7 +326,6 @@ function LoginContent() {
             </div>
           </section>
 
-          {/* Right: Demo Accounts */}
           <aside className="rounded-3xl border border-border bg-card p-6 shadow-sm sm:p-7 lg:col-span-5">
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -409,6 +394,8 @@ function LoginContent() {
           </aside>
         </div>
       </main>
+
+      <Footer />
     </div>
   );
 }
