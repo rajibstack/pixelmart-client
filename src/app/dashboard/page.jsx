@@ -4,11 +4,6 @@ import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(
-  /\/+$/,
-  ""
-);
-
 const ROLE_HOME = {
   admin: "/dashboard/admin",
   seller: "/dashboard/seller",
@@ -26,22 +21,7 @@ export default function DashboardIndexPage() {
         const session = await authClient.getSession();
         if (!active) return;
 
-        let user = session?.data?.user || null;
-
-        if (!user) {
-          const res = await fetch(`${API_BASE}/api/auth/me`, {
-            credentials: "include",
-            cache: "no-store",
-          }).catch(() => null);
-
-          if (res?.ok) {
-            const payload = await res.json().catch(() => ({}));
-            user = payload?.user || payload?.data?.user || payload?.data || null;
-          }
-        }
-
-        if (!active) return;
-
+        const user = session?.data?.user || null;
         if (!user) {
           router.replace("/login?next=/dashboard");
           return;
