@@ -133,107 +133,111 @@ export default function BuyerWishlistPage() {
       loginNextPath="/dashboard/buyer/wishlist"
       loadingText="Loading wishlist..."
     >
-      <section className="rounded-3xl border border-border bg-card p-6 shadow-xs">
-        <Badge variant="secondary" className="font-mono text-[11px] uppercase">
-          Saved Items
-        </Badge>
-        <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
-          My Wishlist
-        </h1>
-      </section>
-
-      {notice && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-700">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          <span>{notice}</span>
-        </div>
-      )}
-
-      {error && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {loading ? (
-        <p className="py-10 text-center text-sm text-muted-foreground">
-          Loading saved assets...
-        </p>
-      ) : items.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-card px-6 py-14 text-center">
-          <Heart className="mb-3 h-10 w-10 text-muted-foreground" />
-          <p className="text-sm text-muted-foreground">Your wishlist is empty.</p>
-          <Link href="/catalog" className="mt-4">
-            <Button className="h-10 px-5">Browse Catalog</Button>
-          </Link>
-        </div>
-      ) : (
-        <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {items.map((item) => {
-            const product = item?.product || item;
-            const id = getProductId(item);
-            const price = Number(product?.price || 0);
-            const discountPrice = Number(product?.discountPrice || 0);
-            const effectivePrice =
-              discountPrice > 0 && discountPrice < price ? discountPrice : price;
-            const slug = product?.slug || id;
-
-            return (
-              <article
-                key={id}
-                className="flex flex-col justify-between rounded-2xl border border-border bg-card p-4 shadow-xs"
-              >
-                <div>
-                  {product?.thumbnail && (
-                    <Link href={`/products/${slug}`} className="block">
-                      <img
-                        src={product.thumbnail}
-                        alt={product?.title || "Asset"}
-                        className="mb-3 h-40 w-full rounded-xl object-cover"
-                      />
-                    </Link>
-                  )}
-                  <Link href={`/products/${slug}`} className="block">
-                    <h2 className="font-bold text-foreground hover:text-primary">
-                      {product?.title || "Digital Asset"}
-                    </h2>
-                  </Link>
-                  <div className="mt-1 flex items-baseline gap-2">
-                    <span className="text-sm font-semibold text-primary">
-                      ${effectivePrice.toFixed(2)}
-                    </span>
-                    {discountPrice > 0 && discountPrice < price && (
-                      <span className="text-xs text-muted-foreground line-through">
-                        ${price.toFixed(2)}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="mt-4 flex gap-2">
-                  <Button
-                    onClick={() => handleMoveToCart(item)}
-                    disabled={busyId === id}
-                    className="h-9 flex-1 text-xs"
-                  >
-                    <ShoppingCart className="h-3.5 w-3.5" />
-                    Add to Cart
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    onClick={() => handleRemove(id)}
-                    disabled={busyId === id}
-                    className="h-9 px-3 text-xs"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              </article>
-            );
-          })}
+      <div className="min-w-0 space-y-7">
+        <section className="rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-7">
+          <Badge variant="secondary" className="font-mono text-[11px] uppercase">
+            Saved Items
+          </Badge>
+          <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+            My Wishlist
+          </h1>
         </section>
-      )}
+
+        {notice && (
+          <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3.5 text-sm text-emerald-700">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>{notice}</span>
+          </div>
+        )}
+
+        {error && (
+          <div className="flex items-center gap-2.5 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3.5 text-sm text-destructive">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {loading ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">
+            Loading saved assets...
+          </p>
+        ) : items.length === 0 ? (
+          <div className="flex flex-col items-center justify-center rounded-3xl border border-dashed border-border bg-card px-6 py-14 text-center">
+            <Heart className="mb-3 h-10 w-10 text-muted-foreground" />
+            <p className="text-sm text-muted-foreground">Your wishlist is empty.</p>
+            <Link href="/catalog" className="mt-4">
+              <Button className="h-10 px-5">Browse Catalog</Button>
+            </Link>
+          </div>
+        ) : (
+          <section className="grid min-w-0 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {items.map((item) => {
+              const product = item?.product || item;
+              const id = getProductId(item);
+              const price = Number(product?.price || 0);
+              const discountPrice = Number(product?.discountPrice || 0);
+              const effectivePrice =
+                discountPrice > 0 && discountPrice < price ? discountPrice : price;
+              const slug = product?.slug || id;
+
+              return (
+                <article
+                  key={id}
+                  className="flex min-w-0 flex-col justify-between rounded-2xl border border-border bg-card p-5 shadow-xs"
+                >
+                  <div className="space-y-3">
+                    {product?.thumbnail && (
+                      <Link href={`/products/${slug}`} className="block">
+                        <img
+                          src={product.thumbnail}
+                          alt={product?.title || "Asset"}
+                          className="h-40 w-full rounded-xl object-cover"
+                        />
+                      </Link>
+                    )}
+                    <div className="space-y-1">
+                      <Link href={`/products/${slug}`} className="block">
+                        <h2 className="truncate font-bold text-foreground hover:text-primary">
+                          {product?.title || "Digital Asset"}
+                        </h2>
+                      </Link>
+                      <div className="flex items-baseline gap-2">
+                        <span className="text-sm font-semibold text-primary">
+                          ${effectivePrice.toFixed(2)}
+                        </span>
+                        {discountPrice > 0 && discountPrice < price && (
+                          <span className="text-xs text-muted-foreground line-through">
+                            ${price.toFixed(2)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-5 flex gap-2">
+                    <Button
+                      onClick={() => handleMoveToCart(item)}
+                      disabled={busyId === id}
+                      className="h-9 flex-1 text-xs"
+                    >
+                      <ShoppingCart className="h-3.5 w-3.5" />
+                      Add to Cart
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      onClick={() => handleRemove(id)}
+                      disabled={busyId === id}
+                      className="h-9 px-3 text-xs"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </article>
+              );
+            })}
+          </section>
+        )}
+      </div>
     </DashboardPageShell>
   );
 }

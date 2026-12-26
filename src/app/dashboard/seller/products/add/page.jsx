@@ -15,7 +15,10 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000").replace(
+  /\/+$/,
+  ""
+);
 
 const fallbackCategories = [
   "UI Kits",
@@ -240,285 +243,296 @@ export default function AddProductPage() {
       loadingText="Verifying seller access..."
     >
       {(user) => (
-        <section className="mx-auto w-full max-w-4xl rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-8">
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <Badge variant="secondary" className="font-mono text-[11px] uppercase">
-                Pending Admin Approval
-              </Badge>
-              <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
-                Add Digital Product
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                Submitting as {user?.name || "Seller"}. Self-approval is disabled.
-              </p>
-            </div>
-          </div>
-
-          {error && (
-            <div
-              role="alert"
-              className="mb-6 flex items-start gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {success && (
-            <div
-              role="status"
-              className="mb-6 flex items-start gap-2.5 rounded-xl border border-primary/30 bg-accent px-4 py-3 text-sm text-foreground"
-            >
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-              <span>{success}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <div className="grid gap-5 sm:grid-cols-2">
+        <div className="min-w-0 space-y-7">
+          <section className="mx-auto w-full max-w-4xl rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-8">
+            <div className="mb-7 flex flex-wrap items-center justify-between gap-4">
               <div className="space-y-1.5">
-                <label htmlFor="prod-title" className="text-sm font-medium text-foreground">
-                  Product Name
+                <Badge variant="secondary" className="font-mono text-[11px] uppercase">
+                  Pending Admin Approval
+                </Badge>
+                <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+                  Add Digital Product
+                </h1>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  Submitting as {user?.name || "Seller"}. Self-approval is disabled.
+                </p>
+              </div>
+            </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="mb-6 flex items-start gap-2.5 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3.5 text-sm text-destructive"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {success && (
+              <div
+                role="status"
+                className="mb-6 flex items-start gap-2.5 rounded-2xl border border-primary/30 bg-accent px-4 py-3.5 text-sm text-foreground"
+              >
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                <span>{success}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-6">
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <label htmlFor="prod-title" className="text-sm font-medium text-foreground">
+                    Product Name
+                  </label>
+                  <Input
+                    id="prod-title"
+                    required
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="SaaS Dashboard UI Kit"
+                    className="h-10 rounded-xl"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label htmlFor="prod-category" className="text-sm font-medium text-foreground">
+                    Category
+                  </label>
+                  <select
+                    id="prod-category"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                  >
+                    {categories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label htmlFor="prod-short" className="text-sm font-medium text-foreground">
+                  Short Description
                 </label>
                 <Input
-                  id="prod-title"
+                  id="prod-short"
                   required
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  placeholder="SaaS Dashboard UI Kit"
-                  className="h-10"
+                  value={shortDescription}
+                  onChange={(e) => setShortDescription(e.target.value)}
+                  placeholder="Clean Figma & Tailwind component system for analytics apps."
+                  className="h-10 rounded-xl"
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <label htmlFor="prod-category" className="text-sm font-medium text-foreground">
-                  Category
+              <div className="space-y-2">
+                <label htmlFor="prod-desc" className="text-sm font-medium text-foreground">
+                  Full Description
                 </label>
-                <select
-                  id="prod-category"
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="h-10 w-full rounded-[var(--radius)] border border-border bg-background px-3 text-sm text-foreground"
-                >
-                  {categories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
+                <textarea
+                  id="prod-desc"
+                  rows={4}
+                  required
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Include deliverables, licensing terms, browser/editor compatibility, and changelog."
+                  className="w-full rounded-xl border border-border bg-background p-3.5 text-sm text-foreground focus:border-primary focus:outline-none"
+                />
               </div>
-            </div>
 
-            <div className="space-y-1.5">
-              <label htmlFor="prod-short" className="text-sm font-medium text-foreground">
-                Short Description
-              </label>
-              <Input
-                id="prod-short"
-                required
-                value={shortDescription}
-                onChange={(e) => setShortDescription(e.target.value)}
-                placeholder="Clean Figma & Tailwind component system for analytics apps."
-                className="h-10"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="prod-desc" className="text-sm font-medium text-foreground">
-                Full Description
-              </label>
-              <textarea
-                id="prod-desc"
-                rows={4}
-                required
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Include deliverables, licensing terms, browser/editor compatibility, and changelog."
-                className="w-full rounded-[var(--radius)] border border-border bg-background p-3 text-sm text-foreground focus:border-primary focus:outline-none"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="prod-thumb" className="text-sm font-medium text-foreground">
-                Thumbnail Image URL or Upload
-              </label>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <div className="relative flex-1">
-                  <ImageIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    id="prod-thumb"
-                    type="url"
-                    required
-                    value={thumbnail}
-                    onChange={(e) => setThumbnail(e.target.value)}
-                    placeholder="https://i.ibb.co/..."
-                    className="h-10 pl-9"
-                  />
-                </div>
-                <label className="inline-flex h-10 cursor-pointer items-center justify-center rounded-[var(--radius)] border border-border bg-background px-3.5 text-xs font-medium text-foreground hover:bg-muted">
-                  <span>{uploadingThumb ? "Uploading..." : "Upload"}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleThumbnailUpload}
-                    disabled={uploadingThumb}
-                    className="hidden"
-                  />
+              <div className="space-y-2">
+                <label htmlFor="prod-thumb" className="text-sm font-medium text-foreground">
+                  Thumbnail Image URL or Upload
                 </label>
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label htmlFor="prod-previews" className="text-sm font-medium text-foreground">
-                Preview Image URLs (Comma-separated, required)
-              </label>
-              <Input
-                id="prod-previews"
-                required
-                value={previewUrls}
-                onChange={(e) => setPreviewUrls(e.target.value)}
-                placeholder="https://.../preview-1.png, https://.../preview-2.png"
-                className="h-10"
-              />
-            </div>
-
-            <div className="space-y-4 rounded-2xl border border-border bg-muted/30 p-4">
-              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <Lock className="h-4 w-4 text-primary" />
-                <span>Private Digital Product File (Stored via Storage Key)</span>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-3">
-                <div className="space-y-1.5 sm:col-span-2">
-                  <label htmlFor="prod-storage-key" className="text-xs font-medium text-foreground">
-                    Storage Key / Identifier
-                  </label>
-                  <Input
-                    id="prod-storage-key"
-                    required
-                    value={fileStorageKey}
-                    onChange={(e) => setFileStorageKey(e.target.value)}
-                    placeholder="private/assets/saas-kit-v1.zip"
-                    className="h-10 bg-background"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-foreground">Select Asset File</label>
-                  <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-[var(--radius)] border border-border bg-background px-3 text-xs font-medium text-foreground hover:bg-muted">
-                    <FileArchive className="h-4 w-4 text-primary" />
-                    <span>Pick File</span>
+                <div className="flex flex-col gap-2.5 sm:flex-row">
+                  <div className="relative flex-1">
+                    <ImageIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      id="prod-thumb"
+                      type="url"
+                      required
+                      value={thumbnail}
+                      onChange={(e) => setThumbnail(e.target.value)}
+                      placeholder="https://i.ibb.co/..."
+                      className="h-10 rounded-xl pl-9"
+                    />
+                  </div>
+                  <label className="inline-flex h-10 cursor-pointer items-center justify-center rounded-xl border border-border bg-background px-4 text-xs font-medium text-foreground hover:bg-muted">
+                    <span>{uploadingThumb ? "Uploading..." : "Upload"}</span>
                     <input
                       type="file"
-                      accept=".zip,.fig,.tsx,.svg,.pdf"
-                      onChange={handleDigitalFileSelect}
+                      accept="image/*"
+                      onChange={handleThumbnailUpload}
+                      disabled={uploadingThumb}
                       className="hidden"
                     />
                   </label>
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <label htmlFor="prod-filetype" className="text-xs font-medium text-foreground">
-                    File Type
-                  </label>
-                  <select
-                    id="prod-filetype"
-                    value={fileType}
-                    onChange={(e) => setFileType(e.target.value)}
-                    className="h-10 w-full rounded-[var(--radius)] border border-border bg-background px-3 text-sm text-foreground"
-                  >
-                    {permittedFileTypes.map((ft) => (
-                      <option key={ft} value={ft}>
-                        {ft}
-                      </option>
-                    ))}
-                  </select>
+              <div className="space-y-2">
+                <label htmlFor="prod-previews" className="text-sm font-medium text-foreground">
+                  Preview Image URLs (Comma-separated, required)
+                </label>
+                <Input
+                  id="prod-previews"
+                  required
+                  value={previewUrls}
+                  onChange={(e) => setPreviewUrls(e.target.value)}
+                  placeholder="https://.../preview-1.png, https://.../preview-2.png"
+                  className="h-10 rounded-xl"
+                />
+              </div>
+
+              <div className="space-y-4 rounded-2xl border border-border bg-muted/30 p-5 sm:p-6">
+                <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                  <Lock className="h-4 w-4 text-primary" />
+                  <span>Private Digital Product File (Stored via Storage Key)</span>
                 </div>
 
-                <div className="space-y-1.5">
-                  <label htmlFor="prod-filesize" className="text-xs font-medium text-foreground">
-                    File Size (MB, max {maxFileSizeMb} MB)
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <div className="space-y-2 sm:col-span-2">
+                    <label
+                      htmlFor="prod-storage-key"
+                      className="text-xs font-medium text-foreground"
+                    >
+                      Storage Key / Identifier
+                    </label>
+                    <Input
+                      id="prod-storage-key"
+                      required
+                      value={fileStorageKey}
+                      onChange={(e) => setFileStorageKey(e.target.value)}
+                      placeholder="private/assets/saas-kit-v1.zip"
+                      className="h-10 rounded-xl bg-background"
+                    />
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-xs font-medium text-foreground">Select Asset File</label>
+                    <label className="flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-background px-3 text-xs font-medium text-foreground hover:bg-muted">
+                      <FileArchive className="h-4 w-4 text-primary" />
+                      <span>Pick File</span>
+                      <input
+                        type="file"
+                        accept=".zip,.fig,.tsx,.svg,.pdf"
+                        onChange={handleDigitalFileSelect}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="prod-filetype"
+                      className="text-xs font-medium text-foreground"
+                    >
+                      File Type
+                    </label>
+                    <select
+                      id="prod-filetype"
+                      value={fileType}
+                      onChange={(e) => setFileType(e.target.value)}
+                      className="h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground"
+                    >
+                      {permittedFileTypes.map((ft) => (
+                        <option key={ft} value={ft}>
+                          {ft}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="prod-filesize"
+                      className="text-xs font-medium text-foreground"
+                    >
+                      File Size (MB, max {maxFileSizeMb} MB)
+                    </label>
+                    <Input
+                      id="prod-filesize"
+                      type="number"
+                      step="0.1"
+                      min="0.1"
+                      max={maxFileSizeMb}
+                      required
+                      value={fileSizeMb}
+                      onChange={(e) => setFileSizeMb(e.target.value)}
+                      placeholder="24.5"
+                      className="h-10 rounded-xl bg-background"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid gap-5 sm:grid-cols-3">
+                <div className="space-y-2">
+                  <label htmlFor="prod-price" className="text-sm font-medium text-foreground">
+                    Regular Price ($)
                   </label>
                   <Input
-                    id="prod-filesize"
+                    id="prod-price"
                     type="number"
-                    step="0.1"
-                    min="0.1"
-                    max={maxFileSizeMb}
+                    step="0.01"
+                    min="1"
                     required
-                    value={fileSizeMb}
-                    onChange={(e) => setFileSizeMb(e.target.value)}
-                    placeholder="24.5"
-                    className="h-10 bg-background"
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    placeholder="49"
+                    className="h-10 rounded-xl"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label htmlFor="prod-discount" className="text-sm font-medium text-foreground">
+                    Discount Price (Optional)
+                  </label>
+                  <Input
+                    id="prod-discount"
+                    type="number"
+                    step="0.01"
+                    min="1"
+                    value={discountPrice}
+                    onChange={(e) => setDiscountPrice(e.target.value)}
+                    placeholder="39"
+                    className="h-10 rounded-xl"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label htmlFor="prod-tags" className="text-sm font-medium text-foreground">
+                    Tags (Comma-separated, required)
+                  </label>
+                  <Input
+                    id="prod-tags"
+                    required
+                    value={tags}
+                    onChange={(e) => setTags(e.target.value)}
+                    placeholder="figma, saas, ui kit"
+                    className="h-10 rounded-xl"
                   />
                 </div>
               </div>
-            </div>
 
-            <div className="grid gap-5 sm:grid-cols-3">
-              <div className="space-y-1.5">
-                <label htmlFor="prod-price" className="text-sm font-medium text-foreground">
-                  Regular Price ($)
-                </label>
-                <Input
-                  id="prod-price"
-                  type="number"
-                  step="0.01"
-                  min="1"
-                  required
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                  placeholder="49"
-                  className="h-10"
-                />
+              <div className="flex justify-end border-t border-border pt-6">
+                <Button
+                  type="submit"
+                  disabled={submitting || uploadingThumb}
+                  className="h-11 px-6"
+                >
+                  <Upload className="h-4 w-4" />
+                  {submitting ? "Submitting..." : "Submit for Approval"}
+                </Button>
               </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="prod-discount" className="text-sm font-medium text-foreground">
-                  Discount Price (Optional)
-                </label>
-                <Input
-                  id="prod-discount"
-                  type="number"
-                  step="0.01"
-                  min="1"
-                  value={discountPrice}
-                  onChange={(e) => setDiscountPrice(e.target.value)}
-                  placeholder="39"
-                  className="h-10"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <label htmlFor="prod-tags" className="text-sm font-medium text-foreground">
-                  Tags (Comma-separated, required)
-                </label>
-                <Input
-                  id="prod-tags"
-                  required
-                  value={tags}
-                  onChange={(e) => setTags(e.target.value)}
-                  placeholder="figma, saas, ui kit"
-                  className="h-10"
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end border-t border-border pt-5">
-              <Button
-                type="submit"
-                disabled={submitting || uploadingThumb}
-                className="h-11 px-6"
-              >
-                <Upload className="h-4 w-4" />
-                {submitting ? "Submitting..." : "Submit for Approval"}
-              </Button>
-            </div>
-          </form>
-        </section>
+            </form>
+          </section>
+        </div>
       )}
     </DashboardPageShell>
   );

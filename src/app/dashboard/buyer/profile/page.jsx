@@ -61,74 +61,80 @@ function BuyerProfileEditor({ user }) {
   }
 
   return (
-    <>
+    <div className="space-y-5">
       {error && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <div className="flex items-center gap-2.5 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3.5 text-sm text-destructive">
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
       {notice && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-primary/30 bg-accent px-4 py-3 text-sm text-foreground">
+        <div className="flex items-center gap-2.5 rounded-2xl border border-primary/30 bg-accent px-4 py-3.5 text-sm text-foreground">
           <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
           <span>{notice}</span>
         </div>
       )}
       <form
         onSubmit={handleSave}
-        className="space-y-4 rounded-3xl border border-border bg-card p-6 shadow-xs"
+        className="space-y-6 rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-7"
       >
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold">Display Name</label>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-foreground">
+              Display Name
+            </label>
             <input
               value={profile.name}
               onChange={(e) => setProfile((p) => ({ ...p, name: e.target.value }))}
-              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm"
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground"
             />
           </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold">Email (Locked)</label>
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-foreground">
+              Email (Locked)
+            </label>
             <input
               disabled
               value={profile.email}
               className="w-full rounded-xl border border-border bg-muted px-3.5 py-2.5 text-sm text-muted-foreground"
             />
           </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold">Profile Image URL</label>
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-foreground">
+              Profile Image URL
+            </label>
             <input
               value={profile.image}
               onChange={(e) => setProfile((p) => ({ ...p, image: e.target.value }))}
-              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm"
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground"
             />
           </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold">Phone</label>
+          <div className="space-y-2">
+            <label className="block text-xs font-semibold text-foreground">Phone</label>
             <input
               value={profile.phone}
               onChange={(e) => setProfile((p) => ({ ...p, phone: e.target.value }))}
-              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm"
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground"
             />
           </div>
-          <div className="sm:col-span-2">
-            <label className="mb-1.5 block text-xs font-semibold">Bio</label>
+          <div className="space-y-2 sm:col-span-2">
+            <label className="block text-xs font-semibold text-foreground">Bio</label>
             <textarea
               rows={3}
               value={profile.bio}
               onChange={(e) => setProfile((p) => ({ ...p, bio: e.target.value }))}
-              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm"
+              className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground"
             />
           </div>
         </div>
-        <div className="flex justify-end">
+        <div className="flex justify-end border-t border-border pt-5">
           <Button type="submit" disabled={saving} className="h-10 px-5">
             <Save className="h-4 w-4" />
             {saving ? "Saving..." : "Save Profile"}
           </Button>
         </div>
       </form>
-    </>
+    </div>
   );
 }
 
@@ -140,12 +146,12 @@ export default function BuyerProfilePage() {
       loadingText="Loading buyer profile..."
     >
       {(user) => (
-        <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
-          <section className="rounded-3xl border border-border bg-card p-6 shadow-xs">
+        <div className="mx-auto flex w-full max-w-5xl min-w-0 flex-col space-y-7">
+          <section className="rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-7">
             <Badge variant="secondary" className="font-mono text-[11px] uppercase">
               Account Identity
             </Badge>
-            <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+            <h1 className="mt-2.5 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
               My Profile
             </h1>
           </section>

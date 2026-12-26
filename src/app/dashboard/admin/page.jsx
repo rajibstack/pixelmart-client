@@ -201,153 +201,163 @@ export default function AdminDashboardPage() {
       loginNextPath="/dashboard/admin"
       loadingText="Verifying admin privileges..."
     >
-      <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-border bg-card p-6 shadow-xs">
-        <div>
-          <Badge variant="secondary" className="font-mono text-[11px] uppercase">
-            Admin Control Center
-          </Badge>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
-            Platform{" "}
-            <span className="bg-[image:var(--brand-gradient)] bg-clip-text text-transparent">
-              Analytics & Governance
-            </span>
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Live metrics computed from users, seller applications, products, orders, and payments.
-          </p>
-        </div>
-
-        <Link href="/dashboard/admin/coupons">
-          <Button variant="secondary" className="h-10 gap-2 rounded-xl px-4">
-            <TicketPercent className="h-4 w-4 text-primary" />
-            <span>Manage Coupons</span>
-            <ArrowUpRight className="h-4 w-4" />
-          </Button>
-        </Link>
-      </section>
-
-      {error && (
-        <div className="flex items-center gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {kpis.map((card) => {
-          const Icon = card.icon;
-          return (
-            <Link
-              key={card.label}
-              href={card.href}
-              className="group rounded-2xl border border-border bg-card p-5 shadow-xs transition hover:border-primary"
-            >
-              <div className="flex items-center justify-between pb-2.5">
-                <span className="text-xs font-medium text-muted-foreground">{card.label}</span>
-                <Icon className="h-4 w-4 shrink-0 text-primary" />
-              </div>
-              <div className="flex items-end justify-between gap-2">
-                <p className="truncate text-2xl font-extrabold text-foreground">{card.value}</p>
-                <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground transition group-hover:text-primary" />
-              </div>
-            </Link>
-          );
-        })}
-      </section>
-
-      <section className="grid gap-6 lg:grid-cols-3">
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
-          <h2 className="mb-4 text-base font-bold text-foreground">
-            Monthly Sales & Revenue
-          </h2>
-          {loading ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">Loading...</p>
-          ) : metrics.monthlyRevenue.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No verified paid orders yet.</p>
-          ) : (
-            <div className="space-y-3">
-              {metrics.monthlyRevenue.map((row) => (
-                <div key={row.month} className="space-y-1">
-                  <div className="flex justify-between text-xs">
-                    <span className="font-mono font-semibold">{row.month}</span>
-                    <span className="text-muted-foreground">
-                      {row.orders} orders · ${row.revenue.toFixed(2)}
-                    </span>
-                  </div>
-                  <div className="h-2.5 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className="h-full rounded-full bg-primary"
-                      style={{
-                        width: `${Math.max(5, Math.round((row.revenue / maxRev) * 100))}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
-          <h2 className="mb-4 text-base font-bold text-foreground">User Registrations</h2>
-          {loading ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">Loading...</p>
-          ) : metrics.userRegistrations.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No registration timestamps available.
+      <div className="min-w-0 space-y-7">
+        <section className="flex flex-wrap items-center justify-between gap-5 rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-7">
+          <div className="min-w-0 space-y-1.5">
+            <Badge variant="secondary" className="font-mono text-[11px] uppercase">
+              Admin Control Center
+            </Badge>
+            <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+              Platform{" "}
+              <span className="bg-[image:var(--brand-gradient)] bg-clip-text text-transparent">
+                Analytics &amp; Governance
+              </span>
+            </h1>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Live metrics computed from users, seller applications, products, orders, and payments.
             </p>
-          ) : (
-            <div className="space-y-3">
-              {metrics.userRegistrations.map((row) => (
-                <div key={row.month} className="space-y-1">
-                  <div className="flex justify-between text-xs">
-                    <span className="font-mono font-semibold">{row.month}</span>
-                    <span className="text-muted-foreground">{row.count} users</span>
-                  </div>
-                  <div className="h-2.5 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className="h-full rounded-full bg-emerald-600"
-                      style={{
-                        width: `${Math.max(5, Math.round((row.count / maxReg) * 100))}%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+          </div>
 
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
-          <h2 className="mb-4 text-base font-bold text-foreground">
-            Category Distribution
-          </h2>
-          {loading ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">Loading...</p>
-          ) : metrics.categoryDistribution.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No products in database yet.</p>
-          ) : (
-            <div className="space-y-3">
-              {metrics.categoryDistribution.map((row) => (
-                <div key={row.category} className="space-y-1">
-                  <div className="flex justify-between text-xs">
-                    <span className="font-medium text-foreground">{row.category}</span>
-                    <span className="font-mono text-muted-foreground">{row.count}</span>
-                  </div>
-                  <div className="h-2.5 overflow-hidden rounded-full bg-muted">
-                    <div
-                      className="h-full rounded-full bg-indigo-600"
-                      style={{
-                        width: `${Math.max(5, Math.round((row.count / maxCat) * 100))}%`,
-                      }}
-                    />
-                  </div>
+          <Link href="/dashboard/admin/coupons" className="shrink-0">
+            <Button variant="secondary" className="h-10 gap-2 rounded-xl px-4">
+              <TicketPercent className="h-4 w-4 text-primary" />
+              <span>Manage Coupons</span>
+              <ArrowUpRight className="h-4 w-4" />
+            </Button>
+          </Link>
+        </section>
+
+        {error && (
+          <div className="flex items-center gap-2.5 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3.5 text-sm text-destructive">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <section className="grid min-w-0 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+          {kpis.map((card) => {
+            const Icon = card.icon;
+            return (
+              <Link
+                key={card.label}
+                href={card.href}
+                className="group min-w-0 rounded-2xl border border-border bg-card p-5 shadow-xs transition hover:border-primary"
+              >
+                <div className="flex items-center justify-between gap-2 pb-3">
+                  <span className="truncate text-xs font-medium text-muted-foreground">
+                    {card.label}
+                  </span>
+                  <Icon className="h-4 w-4 shrink-0 text-primary" />
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
+                <div className="flex items-end justify-between gap-2">
+                  <p className="truncate text-2xl font-extrabold text-foreground">
+                    {card.value}
+                  </p>
+                  <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground transition group-hover:text-primary" />
+                </div>
+              </Link>
+            );
+          })}
+        </section>
+
+        <section className="grid min-w-0 gap-6 lg:grid-cols-3">
+          <div className="min-w-0 rounded-2xl border border-border bg-card p-6 shadow-xs">
+            <h2 className="mb-4 text-base font-bold text-foreground">
+              Monthly Sales &amp; Revenue
+            </h2>
+            {loading ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">Loading...</p>
+            ) : metrics.monthlyRevenue.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No verified paid orders yet.</p>
+            ) : (
+              <div className="space-y-3.5">
+                {metrics.monthlyRevenue.map((row) => (
+                  <div key={row.month} className="space-y-1.5">
+                    <div className="flex justify-between gap-2 text-xs">
+                      <span className="font-mono font-semibold">{row.month}</span>
+                      <span className="truncate text-muted-foreground">
+                        {row.orders} orders · ${row.revenue.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="h-2.5 overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full bg-primary"
+                        style={{
+                          width: `${Math.max(5, Math.round((row.revenue / maxRev) * 100))}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="min-w-0 rounded-2xl border border-border bg-card p-6 shadow-xs">
+            <h2 className="mb-4 text-base font-bold text-foreground">User Registrations</h2>
+            {loading ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">Loading...</p>
+            ) : metrics.userRegistrations.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No registration timestamps available.
+              </p>
+            ) : (
+              <div className="space-y-3.5">
+                {metrics.userRegistrations.map((row) => (
+                  <div key={row.month} className="space-y-1.5">
+                    <div className="flex justify-between gap-2 text-xs">
+                      <span className="font-mono font-semibold">{row.month}</span>
+                      <span className="text-muted-foreground">{row.count} users</span>
+                    </div>
+                    <div className="h-2.5 overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full bg-emerald-600"
+                        style={{
+                          width: `${Math.max(5, Math.round((row.count / maxReg) * 100))}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="min-w-0 rounded-2xl border border-border bg-card p-6 shadow-xs">
+            <h2 className="mb-4 text-base font-bold text-foreground">
+              Category Distribution
+            </h2>
+            {loading ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">Loading...</p>
+            ) : metrics.categoryDistribution.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No products in database yet.</p>
+            ) : (
+              <div className="space-y-3.5">
+                {metrics.categoryDistribution.map((row) => (
+                  <div key={row.category} className="space-y-1.5">
+                    <div className="flex justify-between gap-2 text-xs">
+                      <span className="truncate font-medium text-foreground">
+                        {row.category}
+                      </span>
+                      <span className="shrink-0 font-mono text-muted-foreground">
+                        {row.count}
+                      </span>
+                    </div>
+                    <div className="h-2.5 overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full bg-indigo-600"
+                        style={{
+                          width: `${Math.max(5, Math.round((row.count / maxCat) * 100))}%`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
     </DashboardPageShell>
   );
 }

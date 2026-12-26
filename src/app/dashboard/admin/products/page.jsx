@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Archive, Eye, Trash2, X } from "lucide-react";
 import { DashboardPageShell } from "@/components/layout/DashboardPageShell";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { useModalDismiss } from "@/hooks/useModalDismiss";
 import {
   Table,
   TableBody,
@@ -42,15 +43,17 @@ export default function AdminProductsPage() {
   const [error, setError] = useState("");
   const [viewItem, setViewItem] = useState(null);
 
-  async function loadProducts() {
-    setLoading(true);
+  useModalDismiss(Boolean(viewItem), () => setViewItem(null));
+
+  const loadProducts = useCallback(async (showSpinner = false) => {
+    if (showSpinner) setLoading(true);
     try {
       const res = await fetch(`${API_BASE}/api/admin/products`, {
         credentials: "include",
         cache: "no-store",
       });
-      if (!res.ok) throw new Error("Failed to load products.");
-      const d = await res.json();
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d?.message || "Failed to load products.");
       setProducts(extractList(d, "products"));
       setError("");
     } catch (e) {
@@ -58,11 +61,11 @@ export default function AdminProductsPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
-    loadProducts().catch(() => {});
-  }, []);
+    loadProducts(true).catch(() => {});
+  }, [loadProducts]);
 
   async function setStatus(id, status) {
     setError("");
@@ -91,8 +94,18 @@ export default function AdminProductsPage() {
       );
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d?.message || "Failed to update status.");
-      setNotice(`Product marked as ${status}.`);
-      await loadProducts();
+
+      const nextStatus = normalizeStatus(d?.status || d?.product?.status || status);
+      const updatedDoc = d?.product || d?.data || null;
+
+      setProducts((prev) =>
+        prev.map((item) =>
+          String(item._id || item.id) === String(id)
+            ? { ...item, ...(updatedDoc || {}), status: nextStatus }
+            : item
+        )
+      );
+      setNotice(`Product marked as ${nextStatus}.`);
     } catch (e) {
       setError(e?.message || "Action failed.");
     } finally {
@@ -111,8 +124,8 @@ export default function AdminProductsPage() {
       );
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d?.message || "Failed to delete product.");
+      setProducts((prev) => prev.filter((item) => String(item._id || item.id) !== String(id)));
       setNotice("Product deleted.");
-      await loadProducts();
     } catch (e) {
       setError(e?.message || "Delete failed.");
     } finally {
@@ -125,125 +138,137 @@ export default function AdminProductsPage() {
       allowedRoles={["admin"]}
       loginNextPath="/dashboard/admin/products"
     >
-      <section className="rounded-3xl border border-border bg-card p-6 shadow-xs">
-        <Badge variant="secondary" className="font-mono text-[11px] uppercase">
-          Moderation
-        </Badge>
-        <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">Product Management</h1>
-      </section>
+      <div className="min-w-0 space-y-6 overflow-x-hidden">
+        <section className="rounded-3xl border border-border bg-card p-6 shadow-xs">
+          <Badge variant="secondary" className="font-mono text-[11px] uppercase">
+            Moderation
+          </Badge>
+          <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">Product Management</h1>
+        </section>
 
-      <section className="rounded-2xl border border-border bg-card p-6 shadow-xs">
-        {error && (
-          <p className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        {notice && (
-          <p className="mb-4 rounded-xl border border-primary/30 bg-accent px-4 py-3 text-sm text-foreground">
-            {notice}
-          </p>
-        )}
+        <section className="min-w-0 rounded-2xl border border-border bg-card p-6 shadow-xs">
+          {error && (
+            <p className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          {notice && (
+            <p className="mb-4 rounded-xl border border-primary/30 bg-accent px-4 py-3 text-sm text-foreground">
+              {notice}
+            </p>
+          )}
 
-        {loading ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">Loading products...</p>
-        ) : products.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">No products found.</p>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Product</TableHead>
-                <TableHead>Seller</TableHead>
-                <TableHead>Category</TableHead>
-                <TableHead>Price</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Submitted</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {products.map((p, i) => {
-                const id = String(p._id || p.id || i);
-                const status = normalizeStatus(p.status ?? p.moderationStatus);
-                const submitted = p.createdAt
-                  ? new Date(p.createdAt).toLocaleDateString()
-                  : "-";
-                return (
-                  <TableRow key={id}>
-                    <TableCell className="font-semibold">{p.title}</TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
-                      {p.sellerName || p.sellerEmail || p.sellerId || "—"}
-                    </TableCell>
-                    <TableCell>{p.category || "—"}</TableCell>
-                    <TableCell>
-                      ${Number(p.discountPrice ?? p.price ?? 0).toFixed(2)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          status === "Approved"
-                            ? "default"
-                            : status === "Rejected"
-                              ? "destructive"
-                              : "secondary"
-                        }
-                      >
-                        {status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{submitted}</TableCell>
-                    <TableCell className="space-x-1.5 text-right">
-                      <Button
-                        variant="secondary"
-                        onClick={() => setViewItem(p)}
-                        className="h-8 px-2 text-xs"
-                      >
-                        <Eye className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        disabled={busyId === id || status === "Approved"}
-                        onClick={() => setStatus(id, "Approved")}
-                        className="h-8 text-xs"
-                      >
-                        Approve
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        disabled={busyId === id || status === "Rejected"}
-                        onClick={() => setStatus(id, "Rejected")}
-                        className="h-8 text-xs text-destructive"
-                      >
-                        Reject
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        disabled={busyId === id || status === "Archived"}
-                        onClick={() => setStatus(id, "Archived")}
-                        className="h-8 px-2 text-xs"
-                        title="Archive"
-                      >
-                        <Archive className="h-3.5 w-3.5" />
-                      </Button>
-                      <Button
-                        variant="destructive"
-                        disabled={busyId === id}
-                        onClick={() => handleDelete(id)}
-                        className="h-8 px-2 text-xs"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
-                    </TableCell>
+          {loading ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">Loading products...</p>
+          ) : products.length === 0 ? (
+            <p className="py-8 text-center text-sm text-muted-foreground">No products found.</p>
+          ) : (
+            <div className="w-full overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Seller</TableHead>
+                    <TableHead>Category</TableHead>
+                    <TableHead>Price</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Submitted</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        )}
-      </section>
+                </TableHeader>
+                <TableBody>
+                  {products.map((p, i) => {
+                    const id = String(p._id || p.id || i);
+                    const status = normalizeStatus(p.status ?? p.moderationStatus);
+                    const submitted = p.createdAt
+                      ? new Date(p.createdAt).toLocaleDateString()
+                      : "-";
+                    return (
+                      <TableRow key={id}>
+                        <TableCell className="font-semibold">{p.title}</TableCell>
+                        <TableCell className="text-xs text-muted-foreground">
+                          {p.sellerName || p.sellerEmail || p.sellerId || "—"}
+                        </TableCell>
+                        <TableCell>{p.category || "—"}</TableCell>
+                        <TableCell>
+                          ${Number(p.discountPrice ?? p.price ?? 0).toFixed(2)}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={
+                              status === "Approved"
+                                ? "default"
+                                : status === "Rejected"
+                                  ? "destructive"
+                                  : "secondary"
+                            }
+                          >
+                            {status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-xs text-muted-foreground">{submitted}</TableCell>
+                        <TableCell className="whitespace-nowrap text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <Button
+                              variant="secondary"
+                              onClick={() => setViewItem(p)}
+                              className="h-8 px-2 text-xs"
+                            >
+                              <Eye className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              disabled={busyId === id || status === "Approved"}
+                              onClick={() => setStatus(id, "Approved")}
+                              className="h-8 text-xs"
+                            >
+                              {status === "Approved" ? "Approved" : "Approve"}
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              disabled={busyId === id || status === "Rejected"}
+                              onClick={() => setStatus(id, "Rejected")}
+                              className="h-8 text-xs text-destructive"
+                            >
+                              Reject
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              disabled={busyId === id || status === "Archived"}
+                              onClick={() => setStatus(id, "Archived")}
+                              className="h-8 px-2 text-xs"
+                              title="Archive"
+                            >
+                              <Archive className="h-3.5 w-3.5" />
+                            </Button>
+                            <Button
+                              variant="destructive"
+                              disabled={busyId === id}
+                              onClick={() => handleDelete(id)}
+                              className="h-8 px-2 text-xs"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </section>
+      </div>
 
       {viewItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-lg">
+        <div
+          onClick={() => setViewItem(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-2xl border border-border bg-card p-6 shadow-lg"
+          >
             <div className="flex items-start justify-between">
               <div>
                 <h2 className="text-lg font-bold">{viewItem.title}</h2>

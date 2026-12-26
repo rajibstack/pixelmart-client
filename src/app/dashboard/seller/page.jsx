@@ -303,26 +303,26 @@ export default function SellerDashboardOverviewPage() {
       loadingText="Loading seller dashboard..."
     >
       {(user) => (
-        <>
-          <section className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-border bg-card p-6 shadow-xs">
-            <div>
+        <div className="min-w-0 space-y-7">
+          <section className="flex flex-wrap items-center justify-between gap-5 rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-7">
+            <div className="min-w-0 space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="secondary" className="font-mono text-[11px] uppercase">
                   Creator Studio
                 </Badge>
                 <VerifiedSellerBadge verified={verificationState.isVerifiedSeller} />
               </div>
-              <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+              <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
                 Welcome back,{" "}
                 <span className="bg-[image:var(--brand-gradient)] bg-clip-text text-transparent">
                   {user?.name || "Seller"}
                 </span>
               </h1>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="text-sm leading-relaxed text-muted-foreground">
                 Live product approvals, order revenue, ratings, and best sellers.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex shrink-0 flex-wrap gap-2.5">
               <Link href="/dashboard/seller/products">
                 <Button variant="secondary" className="h-10 px-4 text-xs">
                   My Products
@@ -338,97 +338,97 @@ export default function SellerDashboardOverviewPage() {
           </section>
 
           {error && (
-            <div className="flex items-center gap-2.5 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <div className="flex items-center gap-2.5 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3.5 text-sm text-destructive">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
-          <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+          <section className="grid min-w-0 gap-5 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
               <div className="flex items-center justify-between pb-2">
                 <span className="text-xs font-medium text-muted-foreground">
                   Total Products
                 </span>
                 <Package className="h-4 w-4 text-primary" />
               </div>
-              <p className="text-2xl font-extrabold text-foreground">
+              <p className="truncate text-2xl font-extrabold text-foreground">
                 {metrics.totalProducts}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+            <div className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
               <div className="flex items-center justify-between pb-2">
                 <span className="text-xs font-medium text-muted-foreground">Approved</span>
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
               </div>
-              <p className="text-2xl font-extrabold text-foreground">
+              <p className="truncate text-2xl font-extrabold text-foreground">
                 {metrics.approvedProducts}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+            <div className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
               <div className="flex items-center justify-between pb-2">
                 <span className="text-xs font-medium text-muted-foreground">
                   Pending Review
                 </span>
                 <Clock className="h-4 w-4 text-amber-500" />
               </div>
-              <p className="text-2xl font-extrabold text-foreground">
+              <p className="truncate text-2xl font-extrabold text-foreground">
                 {metrics.pendingProducts}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+            <div className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
               <div className="flex items-center justify-between pb-2">
                 <span className="text-xs font-medium text-muted-foreground">Rejected</span>
                 <XCircle className="h-4 w-4 text-destructive" />
               </div>
-              <p className="text-2xl font-extrabold text-foreground">
+              <p className="truncate text-2xl font-extrabold text-foreground">
                 {metrics.rejectedProducts}
               </p>
             </div>
           </section>
 
-          <section className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+          <section className="grid min-w-0 gap-5 sm:grid-cols-3">
+            <div className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
               <div className="flex items-center justify-between pb-2">
                 <span className="text-xs font-medium text-muted-foreground">Total Sales</span>
                 <ShoppingBag className="h-4 w-4 text-primary" />
               </div>
-              <p className="text-2xl font-extrabold text-foreground">
+              <p className="truncate text-2xl font-extrabold text-foreground">
                 {metrics.totalSalesCount}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+            <div className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
               <div className="flex items-center justify-between pb-2">
                 <span className="text-xs font-medium text-muted-foreground">
                   Estimated Earnings (90%)
                 </span>
                 <Wallet className="h-4 w-4 text-primary" />
               </div>
-              <p className="text-2xl font-extrabold text-primary">
+              <p className="truncate text-2xl font-extrabold text-primary">
                 ${metrics.netEarnings.toFixed(2)}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-border bg-card p-5 shadow-xs">
+            <div className="min-w-0 rounded-2xl border border-border bg-card p-5 shadow-xs sm:p-6">
               <div className="flex items-center justify-between pb-2">
                 <span className="text-xs font-medium text-muted-foreground">
                   Average Rating
                 </span>
                 <Star className="h-4 w-4 fill-primary text-primary" />
               </div>
-              <p className="text-2xl font-extrabold text-foreground">
+              <p className="truncate text-2xl font-extrabold text-foreground">
                 {metrics.avgRating > 0 ? metrics.avgRating.toFixed(2) : "0.00"}
               </p>
             </div>
           </section>
 
-          <section className="grid gap-6 lg:grid-cols-3">
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-xs lg:col-span-2">
-              <div className="mb-4 flex items-center justify-between">
+          <section className="grid min-w-0 gap-6 lg:grid-cols-3">
+            <div className="min-w-0 rounded-3xl border border-border bg-card p-6 shadow-xs lg:col-span-2 sm:p-7">
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-bold text-foreground">
                   Monthly Sales & Net Earnings
                 </h2>
@@ -446,7 +446,7 @@ export default function SellerDashboardOverviewPage() {
                   Calculating chart statistics...
                 </p>
               ) : metrics.monthlySeries.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-border bg-muted/30 p-8 text-center text-sm text-muted-foreground">
+                <p className="rounded-2xl border border-dashed border-border bg-muted/30 p-8 text-center text-sm text-muted-foreground">
                   No completed monthly orders yet.
                 </p>
               ) : (
@@ -460,7 +460,7 @@ export default function SellerDashboardOverviewPage() {
                     );
                     return (
                       <div key={row.month} className="space-y-1.5">
-                        <div className="flex items-center justify-between text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                           <span className="font-mono font-semibold text-foreground">
                             {row.month}
                           </span>
@@ -490,8 +490,8 @@ export default function SellerDashboardOverviewPage() {
               )}
             </div>
 
-            <div className="rounded-2xl border border-border bg-card p-6 shadow-xs">
-              <h2 className="mb-4 text-lg font-bold text-foreground">
+            <div className="min-w-0 rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-7">
+              <h2 className="mb-5 text-lg font-bold text-foreground">
                 Best-Selling Products
               </h2>
               {loading ? (
@@ -503,13 +503,15 @@ export default function SellerDashboardOverviewPage() {
                   {metrics.bestSellers.map((prod, idx) => (
                     <li
                       key={String(prod._id || prod.id || idx)}
-                      className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background p-3"
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-background p-3.5"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 space-y-0.5">
                         <p className="truncate text-sm font-semibold text-foreground">
                           {prod.title}
                         </p>
-                        <p className="text-xs text-muted-foreground">{prod.category}</p>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {prod.category}
+                        </p>
                       </div>
                       <span className="shrink-0 rounded-full bg-accent px-2.5 py-1 font-mono text-xs font-semibold text-foreground">
                         {Number(prod.totalSales ?? prod.salesCount ?? 0)} sold
@@ -521,20 +523,20 @@ export default function SellerDashboardOverviewPage() {
             </div>
           </section>
 
-          <section className="rounded-2xl border border-border bg-card p-6 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <ShieldCheck className="h-5 w-5 text-primary" />
-                <div>
+          <section className="min-w-0 rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <ShieldCheck className="h-5 w-5 shrink-0 text-primary" />
+                <div className="min-w-0 space-y-0.5">
                   <h2 className="text-lg font-bold text-foreground">
                     Seller Verification
                   </h2>
-                  <p className="text-xs text-muted-foreground">
+                  <p className="text-xs leading-relaxed text-muted-foreground">
                     Submit your identity, store, and portfolio details to earn the Verified Seller badge.
                   </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <VerifiedSellerBadge verified={verificationState.isVerifiedSeller} />
                 <Badge
                   variant={
@@ -553,30 +555,30 @@ export default function SellerDashboardOverviewPage() {
 
             {verificationState.status === "rejected" &&
               verificationState.verification?.rejectionReason && (
-                <div className="mt-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive">
+                <div className="mt-5 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive">
                   <strong>Rejection reason:</strong>{" "}
                   {verificationState.verification.rejectionReason}
                 </div>
               )}
 
             {verifyError && (
-              <div className="mt-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive">
+              <div className="mt-5 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive">
                 {verifyError}
               </div>
             )}
 
             {verifyNotice && (
-              <div className="mt-4 rounded-xl border border-primary/30 bg-accent px-4 py-3 text-xs text-foreground">
+              <div className="mt-5 rounded-2xl border border-primary/30 bg-accent px-4 py-3 text-xs text-foreground">
                 {verifyNotice}
               </div>
             )}
 
             <form
               onSubmit={handleVerificationSubmit}
-              className="mt-5 grid gap-4 sm:grid-cols-2"
+              className="mt-6 grid gap-5 sm:grid-cols-2"
             >
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-muted-foreground">
                   Legal Name *
                 </label>
                 <Input
@@ -589,8 +591,8 @@ export default function SellerDashboardOverviewPage() {
                 />
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-muted-foreground">
                   Store Name *
                 </label>
                 <Input
@@ -603,8 +605,8 @@ export default function SellerDashboardOverviewPage() {
                 />
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-muted-foreground">
                   Portfolio / Website URL
                 </label>
                 <Input
@@ -620,8 +622,8 @@ export default function SellerDashboardOverviewPage() {
                 />
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-medium text-muted-foreground">
                   ID / Business Document Reference *
                 </label>
                 <Input
@@ -637,8 +639,8 @@ export default function SellerDashboardOverviewPage() {
                 />
               </div>
 
-              <div className="sm:col-span-2">
-                <label className="mb-1 block text-xs font-medium text-muted-foreground">
+              <div className="space-y-1.5 sm:col-span-2">
+                <label className="block text-xs font-medium text-muted-foreground">
                   Additional Notes
                 </label>
                 <textarea
@@ -648,11 +650,11 @@ export default function SellerDashboardOverviewPage() {
                     setVerifyForm((prev) => ({ ...prev, notes: e.target.value }))
                   }
                   placeholder="Briefly describe your digital assets or prior marketplace track record..."
-                  className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
+                  className="w-full rounded-xl border border-border bg-background px-3.5 py-2.5 text-sm text-foreground outline-none focus:border-primary"
                 />
               </div>
 
-              <div className="flex justify-end sm:col-span-2">
+              <div className="flex justify-end border-t border-border pt-5 sm:col-span-2">
                 <Button
                   type="submit"
                   disabled={verifySubmitting}
@@ -668,7 +670,7 @@ export default function SellerDashboardOverviewPage() {
               </div>
             </form>
           </section>
-        </>
+        </div>
       )}
     </DashboardPageShell>
   );

@@ -25,6 +25,13 @@ function extractList(payload, key) {
   return [];
 }
 
+function getPaymentBadgeVariant(status) {
+  const s = String(status || "paid").toLowerCase();
+  if (s === "paid" || s === "completed" || s === "succeeded") return "default";
+  if (s === "failed" || s === "refunded" || s === "cancelled") return "destructive";
+  return "secondary";
+}
+
 export default function AdminPaymentsPage() {
   const [payments, setPayments] = useState([]);
   const [search, setSearch] = useState("");
@@ -40,11 +47,11 @@ export default function AdminPaymentsPage() {
       cache: "no-store",
     })
       .then(async (r) => {
+        const d = await r.json().catch(() => ({}));
         if (!r.ok) {
-          const d = await r.json().catch(() => ({}));
           throw new Error(d?.message || "Failed to load payments.");
         }
-        return r.json();
+        return d;
       })
       .then((d) => {
         if (active) {
@@ -78,86 +85,108 @@ export default function AdminPaymentsPage() {
       allowedRoles={["admin"]}
       loginNextPath="/dashboard/admin/payments"
     >
-      <section className="flex flex-wrap items-end justify-between gap-4 rounded-3xl border border-border bg-card p-6 shadow-xs">
-        <div>
-          <Badge variant="secondary" className="font-mono text-[11px] uppercase">
-            Transactions
-          </Badge>
-          <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">Payment Management</h1>
-        </div>
+      <div className="min-w-0 space-y-7">
+        <section className="flex flex-wrap items-end justify-between gap-5 rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-7">
+          <div className="min-w-0 space-y-1.5">
+            <Badge variant="secondary" className="font-mono text-[11px] uppercase">
+              Transactions
+            </Badge>
+            <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+              Payment Management
+            </h1>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Verify webhook-recorded transactions, gateways, and settlement statuses.
+            </p>
+          </div>
 
-        <div className="flex flex-wrap gap-2">
-          <Input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search Transaction ID..."
-            className="h-9 w-60"
-          />
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="h-9 rounded-lg border border-border bg-background px-3 text-xs"
-          >
-            <option value="all">All Statuses</option>
-            <option value="paid">paid</option>
-            <option value="pending">pending</option>
-            <option value="failed">failed</option>
-            <option value="refunded">refunded</option>
-          </select>
-        </div>
-      </section>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search Transaction ID..."
+              className="h-9 w-60 rounded-xl"
+            />
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="h-9 rounded-xl border border-border bg-background px-3 text-xs font-medium text-foreground"
+            >
+              <option value="all">All Statuses</option>
+              <option value="paid">paid</option>
+              <option value="pending">pending</option>
+              <option value="failed">failed</option>
+              <option value="refunded">refunded</option>
+            </select>
+          </div>
+        </section>
 
-      <section className="rounded-2xl border border-border bg-card p-6 shadow-xs">
-        {error && (
-          <p className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-            {error}
-          </p>
-        )}
+        <section className="min-w-0 rounded-3xl border border-border bg-card p-6 shadow-xs sm:p-7">
+          {error && (
+            <p className="mb-5 rounded-2xl border border-destructive/30 bg-destructive/10 px-4 py-3.5 text-sm text-destructive">
+              {error}
+            </p>
+          )}
 
-        {loading ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">Loading payments...</p>
-        ) : filtered.length === 0 ? (
-          <p className="py-8 text-center text-sm text-muted-foreground">No payments found.</p>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Transaction ID</TableHead>
-                <TableHead>Order ID</TableHead>
-                <TableHead>Buyer</TableHead>
-                <TableHead>Gateway</TableHead>
-                <TableHead>Amount</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Validated</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {filtered.map((p, i) => {
-                const validated = p.validatedAt || p.paidAt || p.createdAt;
-                return (
-                  <TableRow key={String(p._id || p.transactionId || i)}>
-                    <TableCell className="font-mono text-xs">
-                      {p.transactionId || p.stripeSessionId || p._id}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs">{p.orderId || "—"}</TableCell>
-                    <TableCell>{p.buyerEmail || p.buyerName || "—"}</TableCell>
-                    <TableCell>{p.gateway || "Stripe"}</TableCell>
-                    <TableCell className="font-semibold">
-                      ${Number(p.amount ?? p.totalAmount ?? 0).toFixed(2)}
-                    </TableCell>
-                    <TableCell>
-                      <Badge>{p.status || "paid"}</Badge>
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
-                      {validated ? new Date(validated).toLocaleDateString() : "-"}
-                    </TableCell>
+          {loading ? (
+            <p className="py-10 text-center text-sm text-muted-foreground">
+              Loading payments...
+            </p>
+          ) : filtered.length === 0 ? (
+            <p className="py-10 text-center text-sm text-muted-foreground">
+              No payments found.
+            </p>
+          ) : (
+            <div className="w-full overflow-x-auto rounded-2xl border border-border/70">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-muted/40">
+                    <TableHead className="px-4 py-3.5">Transaction ID</TableHead>
+                    <TableHead className="px-4 py-3.5">Order ID</TableHead>
+                    <TableHead className="px-4 py-3.5">Buyer</TableHead>
+                    <TableHead className="px-4 py-3.5">Gateway</TableHead>
+                    <TableHead className="px-4 py-3.5">Amount</TableHead>
+                    <TableHead className="px-4 py-3.5">Status</TableHead>
+                    <TableHead className="px-4 py-3.5">Validated</TableHead>
                   </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        )}
-      </section>
+                </TableHeader>
+                <TableBody>
+                  {filtered.map((p, i) => {
+                    const validated = p.validatedAt || p.paidAt || p.createdAt;
+                    const statusText = p.status || "paid";
+                    return (
+                      <TableRow key={String(p._id || p.transactionId || i)} className="align-middle">
+                        <TableCell className="px-4 py-4 font-mono text-xs text-foreground">
+                          {p.transactionId || p.stripeSessionId || p._id}
+                        </TableCell>
+                        <TableCell className="px-4 py-4 font-mono text-xs text-muted-foreground">
+                          {p.orderId || "—"}
+                        </TableCell>
+                        <TableCell className="px-4 py-4 text-foreground">
+                          {p.buyerEmail || p.buyerName || "—"}
+                        </TableCell>
+                        <TableCell className="px-4 py-4 text-muted-foreground">
+                          {p.gateway || "Stripe"}
+                        </TableCell>
+                        <TableCell className="px-4 py-4 font-semibold text-foreground">
+                          ${Number(p.amount ?? p.totalAmount ?? 0).toFixed(2)}
+                        </TableCell>
+                        <TableCell className="px-4 py-4">
+                          <Badge variant={getPaymentBadgeVariant(statusText)}>
+                            {statusText}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="px-4 py-4 text-xs text-muted-foreground">
+                          {validated ? new Date(validated).toLocaleDateString() : "-"}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </section>
+      </div>
     </DashboardPageShell>
   );
 }

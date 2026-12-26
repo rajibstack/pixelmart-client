@@ -16,15 +16,20 @@ export function ProductUpdatesPanel() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
+  const [error, setError] = useState("");
 
   const loadUpdates = useCallback(async () => {
     setLoading(true);
+    setError("");
     try {
       const res = await fetch(`${API_BASE}/api/buyer/product-updates`, {
         credentials: "include",
         cache: "no-store",
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        setError("Could not load product updates.");
+        return;
+      }
       const data = await res.json().catch(() => ({}));
       const list = Array.isArray(data?.updates)
         ? data.updates
@@ -33,6 +38,8 @@ export function ProductUpdatesPanel() {
           : [];
       setUpdates(list);
       setUnreadCount(Number(data?.unreadCount ?? list.filter((x) => !x.isRead).length));
+    } catch {
+      setError("Network error while checking updates.");
     } finally {
       setLoading(false);
     }
@@ -44,12 +51,29 @@ export function ProductUpdatesPanel() {
 
   async function markRead(id) {
     setBusyId(id);
+    setError("");
     try {
       const res = await fetch(
         `${API_BASE}/api/buyer/product-updates/${encodeURIComponent(id)}/read`,
         { method: "PATCH", credentials: "include" }
       );
-      if (res.ok) await loadUpdates();
+      if (!res.ok) {
+        setError("Could not mark notification as read.");
+        return;
+      }
+      const payload = await res.json().catch(() => ({}));
+      setUpdates((prev) =>
+        prev.map((item) =>
+          String(item._id || item.id) === String(id)
+            ? { ...item, isRead: true, readAt: payload?.notification?.readAt || new Date().toISOString() }
+            : item
+        )
+      );
+      if (typeof payload?.unreadCount === "number") {
+        setUnreadCount(payload.unreadCount);
+      } else {
+        await loadUpdates();
+      }
     } finally {
       setBusyId("");
     }
@@ -57,12 +81,19 @@ export function ProductUpdatesPanel() {
 
   async function markAllRead() {
     setBusyId("all");
+    setError("");
     try {
       const res = await fetch(`${API_BASE}/api/buyer/product-updates/read-all`, {
         method: "PATCH",
         credentials: "include",
       });
-      if (res.ok) await loadUpdates();
+      if (!res.ok) {
+        setError("Could not mark all notifications as read.");
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      setUpdates((prev) => prev.map((item) => ({ ...item, isRead: true, readAt: nowIso })));
+      setUnreadCount(0);
     } finally {
       setBusyId("");
     }
@@ -98,6 +129,12 @@ export function ProductUpdatesPanel() {
         )}
       </div>
 
+      {error && (
+        <p className="mb-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+          {error}
+        </p>
+      )}
+
       {loading ? (
         <p className="py-6 text-center text-sm text-muted-foreground">
           Checking for product updates...
@@ -110,6 +147,12 @@ export function ProductUpdatesPanel() {
         <ul className="space-y-3">
           {updates.map((item) => {
             const id = String(item._id || item.id);
+            const downloadHref = item.fileUrl
+              ? item.fileUrl
+              : item.productId
+                ? `${API_BASE}/api/buyer/downloads/latest?productId=${encodeURIComponent(item.productId)}&raw=1`
+                : "";
+
             return (
               <li
                 key={id}
@@ -140,9 +183,9 @@ export function ProductUpdatesPanel() {
                 </div>
 
                 <div className="flex items-center gap-2">
-                  {item.fileUrl && (
+                  {downloadHref && (
                     <a
-                      href={item.fileUrl}
+                      href={downloadHref}
                       target="_blank"
                       rel="noreferrer"
                       className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-background px-3 text-xs font-medium text-foreground hover:bg-muted"
